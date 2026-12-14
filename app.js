@@ -338,7 +338,8 @@
 
     const alle = L.ausdauerEinheiten(S.rows, id);
     if (alle.length) {
-      const punkte = alle.filter((x) => x.kmh !== null).map((x) => ({ datum: x.datum, wert: Math.round(x.kmh * 10) / 10 }));
+      const punkte = alle.filter((x) => x.kmh !== null).map((x) => ({ datum: x.datum, wert: Math.round(x.kmh * 10) / 10,
+        info: [fmt(x.km) + ' km in ' + x.min + ' Min.', L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
       if (punkte.length) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Tempo (km/h)'),
         el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'),
@@ -535,14 +536,65 @@
     svg.append(mk('text', { x: l, y: H - 8, class: 'beschr' }, kurz(punkte[0].datum)),
       mk('text', { x: B - r, y: H - 8, 'text-anchor': 'end', class: 'beschr' }, kurz(punkte[punkte.length - 1].datum)));
     if (punkte.length > 1) svg.append(mk('polyline', { points: punkte.map((p) => X(p.datum) + ',' + Y(p.wert)).join(' '), class: 'kurve' }));
-    punkte.forEach((p) => svg.append(mk('circle', { cx: X(p.datum), cy: Y(p.wert), r: 3.5, class: 'punktkurve' })));
+
+    // Antippen eines Punktes zeigt eine kleine Nachricht (Datum und was gemacht wurde), erneutes Antippen oder Tippen daneben blendet sie aus
+    const tip = mk('g', { class: 'tip', visibility: 'hidden', 'pointer-events': 'none' });
+    const rahmen = mk('rect', { rx: 6, ry: 6, class: 'tiprahmen' });
+    const kopf = mk('text', { class: 'tipkopf' }); const zeile1 = mk('text', { class: 'tiptext' }); const zeile2 = mk('text', { class: 'tiptext' });
+    tip.append(rahmen, kopf, zeile1, zeile2);
+    let gewaehlt = null; const sichtbar = [];
+    const kuerzen = (t) => (t.length > 44 ? t.slice(0, 43) + '…' : t);
+    const zeigen = (p, punkt) => {
+      sichtbar.forEach((c) => c.classList.remove('gewaehlt'));
+      if (gewaehlt === p) { gewaehlt = null; tip.setAttribute('visibility', 'hidden'); return; }
+      gewaehlt = p; punkt.classList.add('gewaehlt');
+      const infos = (p.info || [fmt(p.wert)]).map(kuerzen);
+      const kopfText = datumKurz(p.datum) + (p.datum.slice(0, 4) !== String(heute).slice(0, 4) ? p.datum.slice(0, 4) : '');
+      kopf.textContent = kopfText; zeile1.textContent = infos[0] || ''; zeile2.textContent = infos[1] || '';
+      const zeilen = infos.slice(0, 2).length;
+      const breite = Math.min(B - 4, Math.max(kopfText.length, ...infos.map((x) => x.length)) * 5.4 + 14);
+      const hoehe = 16 + zeilen * 12;
+      const x = Math.max(2, Math.min(B - breite - 2, X(p.datum) - breite / 2));
+      const y = Y(p.wert) - hoehe - 9 >= 2 ? Y(p.wert) - hoehe - 9 : Y(p.wert) + 9;
+      rahmen.setAttribute('x', x); rahmen.setAttribute('y', y); rahmen.setAttribute('width', breite); rahmen.setAttribute('height', hoehe);
+      kopf.setAttribute('x', x + 7); kopf.setAttribute('y', y + 12);
+      zeile1.setAttribute('x', x + 7); zeile1.setAttribute('y', y + 24); zeile2.setAttribute('x', x + 7); zeile2.setAttribute('y', y + 36);
+      tip.setAttribute('visibility', 'visible');
+    };
+    punkte.forEach((p) => {
+      const punkt = mk('circle', { cx: X(p.datum), cy: Y(p.wert), r: 3.5, class: 'punktkurve' });
+      const treffer = mk('circle', { cx: X(p.datum), cy: Y(p.wert), r: 14, class: 'treffer', role: 'button', 'aria-label': 'Details vom ' + datumKurz(p.datum) });
+      treffer.addEventListener('click', (ev) => { ev.stopPropagation(); zeigen(p, punkt); });
+      sichtbar.push(punkt); svg.append(punkt, treffer);
+    });
+    svg.addEventListener('click', () => { gewaehlt = null; tip.setAttribute('visibility', 'hidden'); sichtbar.forEach((c) => c.classList.remove('gewaehlt')); });
+    svg.append(tip);
     return svg;
+  }
+
+  /** Kurztext zu einer Einheit: „70 kg × 6/6/6/6“ */
+  function satzInfo(cfg, saetze) {
+    if (!saetze.length) return '';
+    if (cfg.schritt_kg === null) return saetze.map((x) => x.reps).join('/') + ' Wdh.';
+    const gew = [...new Set(saetze.map((x) => x.gewicht))];
+    const rpe = saetze.map((x) => x.rpe).filter((x) => x !== null && x !== undefined);
+    const text = gew.length === 1 ? gewichtText(cfg, gew[0]) + ' × ' + saetze.map((x) => x.reps).join('/')
+      : saetze.map((x) => gewichtText(cfg, x.gewicht) + ' × ' + x.reps).join(', ');
+    return text + (rpe.length ? ' · RPE ' + fmt(Math.max(...rpe)) : '');
   }
 
   function kurvenDaten(name) {
     const cfg = UEB.find((x) => x.name === name);
-    if (cfg) return { punkte: L.trainingswerte(S.rows, cfg), einheit: 'kg', cfg };
-    return { punkte: L.messwerte(S.rows, name), einheit: MESSWERTE[name], cfg: null };
+    if (cfg) {
+      const verlauf = L.verlaufFuer(S.rows, cfg.name);
+      const punkte = L.trainingswerte(S.rows, cfg).map((p) => {
+        const v = verlauf.find((x) => x.datum === p.datum);
+        return { ...p, info: [satzInfo(cfg, v ? v.saetze : []), 'geschätztes Maximum ≈ ' + fmt(p.wert) + ' kg'] };
+      });
+      return { punkte, einheit: 'kg', cfg };
+    }
+    const einheit = MESSWERTE[name];
+    return { punkte: L.messwerte(S.rows, name).map((p) => ({ ...p, info: [fmt(p.wert) + ' ' + einheit] })), einheit, cfg: null };
   }
 
   function uebungsListe() {
