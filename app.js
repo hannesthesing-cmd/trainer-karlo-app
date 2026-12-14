@@ -762,7 +762,7 @@
         el('div', { class: 'zahl' }, el('b', {}, e.fett + ' g'), 'Fett'),
         el('div', { class: 'zahl' }, el('b', {}, '≈ ' + e.ballaststoffe + ' g'), 'Ballaststoffe')),
       zuschlag > 0 ? el('div', { class: 'leise', style: 'margin-top:8px' }, 'Enthält ca. ' + zuschlag + ' kcal Zuschlag für Laufen und Radfahren der letzten 7 Tage (grobe Schätzung).') : null,
-      el('div', { class: 'leise', style: 'margin-top:8px' }, 'Wasser: ca. ' + fmt(e.wasserL) + ' Liter pro Tag. Erhaltsbedarf geschätzt: ' + e.erhalt + ' kcal (Grundumsatz ' + e.grundumsatz + ').')));
+      el('div', { class: 'leise', style: 'margin-top:8px' }, 'Getränke: ca. ' + fmt(e.wasserL) + ' Liter pro Tag (Wasser, ungesüßter Tee), an Trainingstagen etwas mehr. Hellgelber Urin ist ein gutes Zeichen. Erhaltsbedarf geschätzt: ' + e.erhalt + ' kcal (Grundumsatz ' + e.grundumsatz + ').')));
 
     const trend = L.kalorienAnpassung(wochenMitAnzahl(), ziel);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Passt das? Dein Gewichtsverlauf entscheidet'),

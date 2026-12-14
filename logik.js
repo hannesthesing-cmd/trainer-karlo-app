@@ -768,7 +768,8 @@
     return liste.map((m) => { const a = hat ? m.anteil / summe : 1 / liste.length; return { name: m.name, zeit: m.zeit, beispiel: m.beispiel, pA: a, kA: a, fA: a }; });
   }
 
-  /** p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen, mahlzeiten: optionale Liste aus dem Profil */
+  /** Getränke: ca. 30 ml je kg und Tag (das Wasser aus dem Essen kommt dazu).
+      p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen, mahlzeiten: optionale Liste aus dem Profil */
   function ernaehrung(p, ziel, zuschlag, mahlzeiten) {
     if (!profilOk(p)) return null;
     const z = ZIELE[ziel] || ZIELE.erhalt;
@@ -783,7 +784,7 @@
     });
     return {
       ziel: z.name, grundumsatz: Math.round(grundumsatz(p)), erhalt, zuschlag: zuschlag || 0, kcal, protein, fett, kh,
-      ballaststoffe: Math.round(kcal / 1000 * 14), wasserL: Math.round((p.gewicht * 0.035 + 0.5) * 2) / 2, mahlzeiten: verteilung,
+      ballaststoffe: Math.round(kcal / 1000 * 14), wasserL: Math.round(p.gewicht * 0.03 * 2) / 2, mahlzeiten: verteilung,
     };
   }
 
