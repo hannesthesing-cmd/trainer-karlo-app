@@ -50,12 +50,12 @@ window.UEBUNGEN = [
   "schritt_kg": 2.5
  },
  {
-  "name": "Ab-Rollout",
+  "name": "Decline Sit-up",
   "tag": "Mo",
   "saetze": 3,
-  "wdh_min": 8,
-  "wdh_max": 10,
-  "schritt_kg": null
+  "wdh_min": 10,
+  "wdh_max": 12,
+  "schritt_kg": 2.5
  },
  {
   "name": "Pallof Press",
@@ -194,12 +194,12 @@ window.UEBUNGEN = [
   "schritt_kg": 1
  },
  {
-  "name": "Hängendes Knieheben",
+  "name": "Kabel-Crunch kniend",
   "tag": "Do",
   "saetze": 3,
-  "wdh_min": 10,
-  "wdh_max": 10,
-  "schritt_kg": null
+  "wdh_min": 12,
+  "wdh_max": 12,
+  "schritt_kg": 2.5
  },
  {
   "name": "Trizeps",
