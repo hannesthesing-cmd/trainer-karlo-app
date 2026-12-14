@@ -1,0 +1,14 @@
+{
+  "name": "Trainer Karlo",
+  "short_name": "Trainer",
+  "description": "Trainingsplan, Gewichts-Empfehlungen und Ernährung für Volleyball und Kraft",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

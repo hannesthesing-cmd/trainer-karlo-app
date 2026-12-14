@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trainer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Trainer Karlo</title>
+<style>
+:root {
+  --bg: #f4f6fa; --karte: #ffffff; --text: #0f172a; --leise: #5b6475; --linie: #dde2ec;
+  --akzent: #2563eb; --akzent-text: #ffffff;
+  --gruen: #15803d; --gruen-bg: #dcfce7; --gelb: #a16207; --gelb-bg: #fef3c7;
+  --rot: #b91c1c; --rot-bg: #fee2e2; --blau-bg: #dbeafe; --grau-bg: #e8ebf2;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1020; --karte: #151c30; --text: #eef1f8; --leise: #9aa4ba; --linie: #263050;
+    --akzent: #5b8cff; --akzent-text: #0b1020;
+    --gruen: #4ade80; --gruen-bg: #123524; --gelb: #fbbf24; --gelb-bg: #3a2c0a;
+    --rot: #f87171; --rot-bg: #3b1417; --blau-bg: #172a55; --grau-bg: #212a45;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom));
+}
+main { max-width: 640px; margin: 0 auto; padding: 12px; }
+h1 { font-size: 20px; margin: 4px 0 2px; }
+h2 { font-size: 17px; margin: 0 0 6px; }
+.leise { color: var(--leise); font-size: 14px; }
+.karte { background: var(--karte); border: 1px solid var(--linie); border-radius: 14px; padding: 12px; margin: 10px 0; }
+.zeile { display: flex; gap: 8px; align-items: center; }
+.zeile.spreizen { justify-content: space-between; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.chip { flex: 1 1 0; min-width: 0; padding: 8px 2px; text-align: center; border-radius: 12px; border: 1px solid var(--linie);
+  background: var(--karte); color: var(--text); font: inherit; }
+.chip small { display: block; color: var(--leise); font-size: 11px; }
+.chip.aktiv { background: var(--akzent); color: var(--akzent-text); border-color: var(--akzent); }
+.chip.aktiv small { color: var(--akzent-text); opacity: .8; }
+.chip.heute { border-width: 2px; }
+.badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--grau-bg); }
+.badge.steigern { background: var(--gruen-bg); color: var(--gruen); }
+.badge.halten, .badge.manuell { background: var(--blau-bg); color: var(--akzent); }
+.badge.senken { background: var(--rot-bg); color: var(--rot); }
+.badge.deload { background: var(--gelb-bg); color: var(--gelb); }
+.banner { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 15px; }
+.banner.gelb { background: var(--gelb-bg); color: var(--gelb); }
+.banner.rot { background: var(--rot-bg); color: var(--rot); }
+.banner.blau { background: var(--blau-bg); }
+.gewicht { font-size: 26px; font-weight: 700; }
+.satz { display: grid; grid-template-columns: 28px 1fr 1fr 1fr; gap: 6px; align-items: center; margin: 6px 0; }
+.satz .nr { color: var(--leise); text-align: center; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--linie);
+  background: var(--bg); color: var(--text); }
+label { display: block; font-size: 13px; color: var(--leise); margin: 8px 0 2px; }
+button.knopf { min-height: 46px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--akzent); color: var(--akzent-text); font-weight: 600; }
+button.knopf.leise { background: var(--grau-bg); color: var(--text); }
+button.knopf.rot { background: var(--rot-bg); color: var(--rot); }
+button.knopf.voll { width: 100%; margin-top: 8px; }
+button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0; min-height: 36px; }
+.nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--karte); border-top: 1px solid var(--linie);
+  display: flex; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+.nav button { flex: 1; min-height: 58px; border: 0; background: none; color: var(--leise); font-size: 12px; }
+.nav button b { display: block; font-size: 20px; line-height: 1.2; }
+.nav button.aktiv { color: var(--akzent); font-weight: 700; }
+.zahlen { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.zahl { background: var(--bg); border-radius: 12px; padding: 10px; }
+.zahl b { font-size: 22px; display: block; }
+ul.einfach { padding-left: 20px; margin: 6px 0; }
+ul.einfach li { margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td, th { padding: 6px 4px; border-bottom: 1px solid var(--linie); text-align: left; }
+.fertig { border-color: var(--gruen); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="inhalt"></main>
+<nav class="nav" id="nav"></nav>
+<script src="daten.js"></script>
+<script src="logik.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
