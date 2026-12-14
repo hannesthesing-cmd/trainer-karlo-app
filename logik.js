@@ -252,20 +252,26 @@
     return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0');
   };
 
-  /** Status eines Tages für den Kalender.
-      -> { farbe: gruen | rot | blau | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
-      gruen = Kraft trainiert, rot = Krafttag ausgelassen (nur Vergangenheit), blau = Spiel ohne Kraft,
-      grau = Ruhetag, offen = Krafttag heute noch nicht trainiert, leer = Zukunft oder vor Planstart */
-  function tagesstatus(rows, uebungen, datum, heute) {
+  const TRAININGSTAGE = [1, 4]; // Volleyball-Training Di + Fr (Mo = 0)
+
+  /** Status eines Tages für den Kalender. spiele = Spielplan [{ datum, ... }]
+      -> { farbe: gruen | rot | blau | training | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
+      gruen = Kraft trainiert, rot = Krafttag ausgelassen (nur Vergangenheit), blau = Spiel (geplant oder eingetragen),
+      training = Volleyball-Training (Di/Fr oder eingetragen), grau = Ruhetag,
+      offen = Krafttag heute noch nicht trainiert, leer = Zukunft oder vor Planstart */
+  function tagesstatus(rows, uebungen, datum, heute, spiele) {
     const tagRows = rows.filter((r) => r.datum === datum);
     const volley = tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Spiel) ? 'Spiel'
       : tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Training) ? 'Training' : null;
     const namen = new Set(uebungen.map((u) => u.name));
     if (tagRows.some((r) => namen.has(r.uebung))) return { farbe: 'gruen', volley };
-    if (datum < START || datum > heute) return { farbe: 'leer', volley };
+    if (datum < START) return { farbe: 'leer', volley };
+    const spiel = volley === 'Spiel' || (spiele || []).some((s) => s.datum === datum);
+    const training = volley === 'Training' || TRAININGSTAGE.includes(wochentag(datum));
+    if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : 'leer'), volley };
     const krafttag = uebungen.some((u) => KRAFT_TAGE.indexOf(u.tag) === wochentag(datum)) && !FREIE_TAGE.includes(datum);
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
-    return { farbe: volley === 'Spiel' ? 'blau' : 'grau', volley };
+    return { farbe: spiel ? 'blau' : (training ? 'training' : 'grau'), volley };
   }
 
   function koerpergewichtAm(rows, datum) {
@@ -425,6 +431,6 @@
     START, FESTE_WOCHEN, DOPPELSPIELWOCHEN, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
-    VOLLEYBALL_ARTEN, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
+    VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
   };
 });

@@ -4,6 +4,7 @@
   const L = window.Logik;
   const STANDARD = window.UEBUNGEN;
   let UEB = STANDARD;
+  const SPIELE = window.SPIELPLAN || [];
   const KEY = 'trainer-karlo-v1';
   const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
@@ -168,6 +169,10 @@
     return karte;
   }
 
+  const spieleAm = (d) => SPIELE.filter((x) => x.datum === d);
+  const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumKurz(x.datum) + ' · ' : '') +
+    x.zeit + ' Uhr · ' + (x.heim ? 'Heim' : 'Auswärts') + ' · ' + x.gegner;
+
   function trainingAnsicht() {
     const wurzel = el('div', {});
     const typ = L.wochentyp(ui.datum);
@@ -199,10 +204,10 @@
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball-Training'),
         el('div', { class: 'leise' }, 'Heute kein Krafttraining.'),
         el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
-    } else if (wt === 5) {
-      const doppel = L.DOPPELSPIELWOCHEN.some((d) => L.addTage(d, 5) === ui.datum);
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, doppel ? 'Doppelspieltag' : 'Spieltag'),
-        el('div', { class: 'leise' }, 'Kein Krafttraining.'),
+    } else if (spieleAm(ui.datum).length) {
+      const sp = spieleAm(ui.datum);
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, sp.length > 1 ? 'Doppelspieltag' : 'Spieltag'),
+        el('div', { class: 'leise' }, 'Kein Krafttraining.'), sp.map((x) => el('div', { style: 'margin-top:6px' }, el('b', {}, spielText(x)))),
         el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
     } else {
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Ruhetag'),
@@ -219,6 +224,12 @@
     const wurzel = el('div', {}, el('h1', {}, 'Volleyball'));
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     ui.volleyDatum = ui.volleyDatum || heute;
+
+    const kommend = SPIELE.filter((x) => x.datum >= heute).slice(0, 5);
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
+      el('div', { class: 'leise' }, 'Training: Dienstag und Freitag.'),
+      kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
+        : el('div', { class: 'leise' }, 'Keine weiteren Spiele im Spielplan.')));
 
     const datum = el('input', { type: 'date', value: ui.volleyDatum, onchange: () => { ui.volleyDatum = datum.value || heute; } });
     const eintraege = S.rows.filter((r) => VOLLEY_NAMEN.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
@@ -337,7 +348,7 @@
     const [j, m] = ui.monat.split('-').map(Number);
     const zellen = [];
     for (let i = 0; i < L.wochentag(tage[0]); i++) zellen.push(el('div', {}));
-    const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute));
+    const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute, SPIELE));
     tage.forEach((d, i) => {
       const st = status[i];
       zellen.push(el('button', {
@@ -360,7 +371,8 @@
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Kraft trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'ausgelassen'),
-        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
+        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Volleyball-Training'),
+        el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
 

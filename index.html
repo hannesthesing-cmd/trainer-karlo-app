@@ -17,7 +17,7 @@
   --bg: #0e0e10; --karte: #1a1b1e; --text: #f2f2f3; --leise: #9a9da5; --linie: #2a2c31;
   --akzent: #c47a43; --akzent-text: #111111;
   --gruen: #4ade80; --gruen-bg: #14301f; --rot: #f87171; --rot-bg: #3a1618;
-  --spiel: #6ba3e8; --spiel-bg: #17263d; --blau-bg: #25272c; --grau-bg: #25272c;
+  --spiel: #6ba3e8; --spiel-bg: #17263d; --training-bg: #3a3d44; --blau-bg: #25272c; --grau-bg: #25272c;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
@@ -73,12 +73,13 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag.gruen { background: var(--gruen-bg); color: var(--gruen); font-weight: 700; }
 .tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
 .tag.blau { background: var(--spiel-bg); color: var(--spiel); font-weight: 700; }
+.tag.training { background: var(--training-bg); color: var(--text); }
 .tag.offen { background: transparent; border-color: var(--akzent); color: var(--akzent); }
 .tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--leise); }
 .legende span { display: inline-flex; align-items: center; gap: 4px; }
 .kasten { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-.kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--spiel); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
+.kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--spiel); } .kasten.training { background: var(--training-bg); border: 1px solid var(--linie); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
 .listenzeile { display: flex; justify-content: space-between; width: 100%; min-height: 44px; align-items: center; padding: 0 2px; background: none; border: 0;
   border-bottom: 1px solid var(--linie); color: var(--text); font: inherit; text-align: left; }
 .diagramm { width: 100%; height: auto; margin: 8px 0; }
@@ -106,6 +107,7 @@ td, th { padding: 6px 4px; border-bottom: 1px solid var(--linie); text-align: le
 <script src="daten.js"></script>
 <script src="logik.js"></script>
 <script src="warmup.js"></script>
+<script src="spielplan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
