@@ -42,7 +42,9 @@
   const S = laden();
   if (S.plan) UEB = S.plan;
   const heute = L.heuteIso();
-  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
+  const KRAFT_WT = [0, 2, 3]; // Krafttage Mo, Mi, Do; Di/Fr ist Volleyball-Training (Reiter Volleyball)
+  const naechsterKrafttag = (d) => { while (!KRAFT_WT.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
+  const ui = { tab: 'training', datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -176,12 +178,12 @@
       .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
     return SPIELE.concat(eigene).sort((a, b) => (a.datum < b.datum ? -1 : 1));
   }
-  const spieleAm = (d) => alleSpiele().filter((x) => x.datum === d);
   const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumKurz(x.datum) + ' · ' : '') +
     [x.heim === null ? null : (x.heim ? 'Heim' : 'Auswärts'), x.gegner || (x.eigen ? 'eigener Eintrag' : '')].filter(Boolean).join(' · ');
 
   function trainingAnsicht() {
     const wurzel = el('div', {});
+    ui.datum = naechsterKrafttag(ui.datum);
     const typ = L.wochentyp(ui.datum);
     const mo = L.montag(ui.datum);
     wurzel.append(el('div', { class: 'zeile spreizen' },
@@ -190,8 +192,8 @@
 
     wurzel.append(el('div', { class: 'zeile' },
       el('button', { class: 'knopf leise', 'aria-label': 'Vorherige Woche', onclick: () => { ui.datum = L.addTage(ui.datum, -7); render(); } }, '◀'),
-      el('div', { class: 'chips', style: 'flex:1' }, TAGE.map((t, i) => {
-        const d = L.addTage(mo, i);
+      el('div', { class: 'chips', style: 'flex:1' }, KRAFT_WT.map((i) => {
+        const t = TAGE[i]; const d = L.addTage(mo, i);
         return el('button', { class: 'chip' + (d === ui.datum ? ' aktiv' : '') + (d === heute ? ' heute' : ''), onclick: () => { ui.datum = d; render(); } },
           t, el('small', {}, datumKurz(d)));
       })),
@@ -202,24 +204,10 @@
     if (typ === 'einstieg') wurzel.append(el('div', { class: 'banner blau' }, 'Einstieg: Wähle Gewichte, mit denen du sauber arbeitest (2–3 Wdh. in Reserve).'));
 
     const wt = L.wochentag(ui.datum);
-    if ([0, 2, 3].includes(wt)) {
-      const tag = ['Mo', null, 'Mi', 'Do'][wt];
-      const titel = { Mo: 'Oberkörper schwer + Rumpf', Mi: 'Beine schwer + Sprung', Do: 'Oberkörper Aufbau + Prävention' }[tag];
-      wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + ' · ' + titel));
-      sichtbareUebungen(tag).forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
-    } else if ([1, 4].includes(wt)) {
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball-Training'),
-        el('div', { class: 'leise' }, 'Heute kein Krafttraining.'),
-        el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
-    } else if (spieleAm(ui.datum).length) {
-      const sp = spieleAm(ui.datum);
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spieltag'),
-        el('div', { class: 'leise' }, 'Kein Krafttraining.'), sp.map((x) => el('div', { style: 'margin-top:6px' }, el('b', {}, spielText(x)))),
-        el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
-    } else {
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Ruhetag'),
-        el('div', { class: 'leise' }, 'Erholung. Wiege dich morgens und trage das Gewicht im Reiter „Verlauf“ ein. Denk an die Sicherung deiner Daten.')));
-    }
+    const tag = ['Mo', null, 'Mi', 'Do'][wt];
+    const titel = { Mo: 'Oberkörper schwer + Rumpf', Mi: 'Beine schwer + Sprung', Do: 'Oberkörper Aufbau + Prävention' }[tag];
+    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + ' · ' + titel));
+    sichtbareUebungen(tag).forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
     return wurzel;
   }
 
@@ -361,7 +349,7 @@
       zellen.push(el('button', {
         class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
         'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
-        onclick: () => { ui.datum = d; ui.tab = 'training'; render(); window.scrollTo(0, 0); },
+        onclick: () => { if (KRAFT_WT.includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); },
       }, String(Number(d.slice(8)))));
     });
     const gruen = status.filter((s) => s.farbe === 'gruen').length;
