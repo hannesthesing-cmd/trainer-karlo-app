@@ -15,9 +15,9 @@
 :root {
   color-scheme: dark;
   --bg: #0e0e10; --karte: #1a1b1e; --text: #f2f2f3; --leise: #9a9da5; --linie: #2a2c31;
-  --akzent: #ff7a1a; --akzent-text: #111111;
+  --akzent: #e07b3a; --akzent-text: #111111;
   --gruen: #4ade80; --gruen-bg: #14301f; --rot: #f87171; --rot-bg: #3a1618;
-  --spiel: #6ba3e8; --blau-bg: #17263d; --grau-bg: #25272c;
+  --spiel: #d4d6db; --blau-bg: #25272c; --grau-bg: #25272c; --spiel-bg: #3b3e45;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
@@ -41,7 +41,7 @@ h2 { font-size: 17px; margin: 0 0 6px; }
 .chip.heute { border-width: 2px; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--grau-bg); }
 .badge.steigern { background: var(--gruen-bg); color: var(--gruen); }
-.badge.halten, .badge.manuell { background: var(--blau-bg); color: var(--spiel); }
+.badge.halten, .badge.manuell { background: var(--grau-bg); color: var(--text); }
 .badge.senken { background: var(--rot-bg); color: var(--rot); }
 .badge.deload { background: var(--grau-bg); color: var(--text); border: 1px solid var(--akzent); }
 .banner { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 15px; }
@@ -72,7 +72,7 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag.leer { background: transparent; border-color: var(--linie); color: var(--leise); }
 .tag.gruen { background: var(--gruen-bg); color: var(--gruen); font-weight: 700; }
 .tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
-.tag.blau { background: var(--blau-bg); color: var(--spiel); font-weight: 700; }
+.tag.blau { background: var(--spiel-bg); color: var(--text); font-weight: 700; }
 .tag.offen { background: transparent; border-color: var(--akzent); color: var(--akzent); }
 .tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }
 .punkt { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--spiel); }
