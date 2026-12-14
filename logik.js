@@ -24,14 +24,7 @@
   // ---------- Einstellungen (Module, Trainingstage, Rhythmus) ----------
   // Ohne gespeicherte Einstellungen gelten die Standardwerte (= Hannes' bisheriger Plan).
   const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const START = '2026-12-14';
-  const FESTE_WOCHEN = {
-    '2026-12-14': 'einstieg',
-    '2026-12-21': 'aufbau',
-    '2026-12-28': 'aufbau',
-    '2027-01-04': 'deload',
-    '2027-01-11': 'spielwoche', // Beintraining bewusst leicht
-  };
+  const WOCHENTYPEN = ['einstieg', 'aufbau', 'deload', 'spielwoche'];
 
   /* Sportarten. mannschaft = Training + Spiele (Volleyball, Fußball), ausdauer = einzelne Einheiten mit Dauer, Strecke, RPE.
      Zeilen im Log: Mannschaft '<Name>-Training' / '<Name>-Spiel'; Ausdauer 'Laufen' / 'Radfahren'
@@ -45,12 +38,14 @@
   const SPORT_IDS = Object.keys(SPORTARTEN);
   const SAMMEL_AB = 4; // ab so vielen aktiven Sportarten (Kraft zählt mit) gibt es einen Sammel-Reiter „Sport“
 
-  /** beispiel = true: Hannes' Beispiel (feste Wochen, Spielwoche, freier 24.12., Spielplan). beinTag = schwerer Beintag ('' = keiner). */
+  /** Leerer Start: nichts ist eingeschaltet, alles kommt aus dem Profil (Import).
+      festeWochen = feste Wochentypen {Montag: Typ} (z. B. Spielwoche), freieTage = Tage ohne Krafttraining, tagesnamen = {Mo: 'Oberkörper'}.
+      beinTag = schwerer Beintag ('' = keiner). Die Tage sind nur Vorschläge, solange eine Sportart ausgeschaltet ist. */
   function standardEinstellungen() {
     return {
-      module: { kraft: true, volleyball: true, fussball: false, laufen: false, radfahren: false },
-      kraftTage: ['Mo', 'Mi', 'Do'], volleyTage: ['Di', 'Fr'], fussballTage: ['Di', 'Do'], laufTage: ['Sa'], radTage: ['So'],
-      beinTag: 'Mi', start: START, deloadAlle: 4, beispiel: true,
+      module: { kraft: false, volleyball: false, fussball: false, laufen: false, radfahren: false },
+      kraftTage: ['Mo', 'Mi', 'Fr'], volleyTage: ['Di', 'Do'], fussballTage: ['Di', 'Do'], laufTage: ['Sa'], radTage: ['So'],
+      beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {},
     };
   }
   let E = standardEinstellungen();
@@ -60,6 +55,17 @@
     return t.length ? t : standard;
   };
   const istDatum = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(ms(d));
+
+  const festeBereinigen = (f) => {
+    const aus = {};
+    if (f && typeof f === 'object') Object.keys(f).filter((k) => istDatum(k) && WOCHENTYPEN.includes(f[k])).forEach((k) => { aus[montag(k)] = f[k]; });
+    return aus;
+  };
+  const namenBereinigen = (n) => {
+    const aus = {};
+    if (n && typeof n === 'object') WOCHENTAGE.forEach((t) => { if (typeof n[t] === 'string' && n[t].trim()) aus[t] = n[t].trim().slice(0, 60); });
+    return aus;
+  };
 
   /** Macht aus beliebigen (auch kaputten) Einstellungen eine gültige Fassung; fehlende Werte kommen aus dem Standard. */
   function einstellungenBereinigen(e) {
@@ -80,7 +86,9 @@
       beinTag: x.beinTag === '' || WOCHENTAGE.includes(x.beinTag) ? x.beinTag : d.beinTag,
       start: istDatum(x.start) ? montag(x.start) : d.start,
       deloadAlle: Number.isInteger(x.deloadAlle) && x.deloadAlle >= 3 && x.deloadAlle <= 8 ? x.deloadAlle : d.deloadAlle,
-      beispiel: typeof x.beispiel === 'boolean' ? x.beispiel : d.beispiel,
+      festeWochen: festeBereinigen(x.festeWochen),
+      freieTage: Array.isArray(x.freieTage) ? [...new Set(x.freieTage.filter(istDatum))].sort() : d.freieTage,
+      tagesnamen: namenBereinigen(x.tagesnamen),
     };
   }
   function setzeEinstellungen(e) { E = einstellungenBereinigen(e); return E; }
@@ -107,7 +115,7 @@
   // ---------- Kalender (Aufbauwochen, dann Deload) ----------
   function wochenplan(bisMontag) {
     const typen = {};
-    const feste = E.beispiel ? FESTE_WOCHEN : {};
+    const feste = E.festeWochen;
     let aufbau = 0;
     for (let w = E.start; w <= bisMontag; w = addTage(w, 7)) {
       let t;
@@ -187,7 +195,7 @@
       -> { gewicht (null = noch kein Startgewicht), saetze, wdh, status, hinweis } */
   function empfehlung(cfg, verlauf, heute) {
     const typ = wochentyp(heute);
-    const reduziert = typ === 'deload' || (typ === 'spielwoche' && cfg.tag === 'Mi');  // Spielwoche gibt es nur im Beispiel-Kalender
+    const reduziert = typ === 'deload' || (typ === 'spielwoche' && !!E.beinTag && cfg.tag === E.beinTag);  // Spielwoche: Beine leicht
     const saetze = reduziert ? Math.max(1, Math.round(cfg.saetze * 0.6)) : cfg.saetze;
     const zielText = repsText({ ...cfg, saetze });
 
@@ -321,6 +329,162 @@
       'So sieht das Format aus (nur als Beispiel, nicht als Plan):\n' + planAlsText(beispiel) + '\n';
   }
 
+  // ---------- Profil-Datei (Version 2): Einstellungen, Plan, Spielplan, Ernährung, Körperwerte ----------
+  const KOERPERWERTE = { 'Körpergewicht': [30, 300], 'Taille': [40, 200], 'Hals': [20, 70], 'Sprunghöhe': [10, 150] };
+  const PROFIL_TEILE = ['einstellungen', 'plan', 'spielplan', 'ernaehrung', 'koerperwerte'];
+
+  /** Prüft ein eingefügtes Profil (Text oder Objekt). Auch eine reine Übungsliste ist erlaubt.
+      -> { profil | null, fehler: [Text], vorschau: [Text] }. Nichts wird übernommen, solange es Fehler gibt. */
+  function profilPruefen(eingabe) {
+    let daten = eingabe;
+    if (typeof eingabe === 'string') {
+      const t = eingabe.trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+      if (!t) return { profil: null, fehler: ['Es wurde nichts eingefügt.'], vorschau: [] };
+      try { daten = JSON.parse(t); } catch (e) {
+        return { profil: null, fehler: ['Das ist kein gültiges JSON (' + e.message + '). Kopiere die komplette Antwort, von „{“ bis „}“.'], vorschau: [] };
+      }
+    }
+    if (Array.isArray(daten)) daten = { plan: daten };
+    if (!daten || typeof daten !== 'object' || !PROFIL_TEILE.concat('uebungen').some((k) => k in daten)) {
+      return { profil: null, fehler: ['Das ist kein Profil. Es braucht mindestens „einstellungen“ oder „plan“.'], vorschau: [] };
+    }
+    if (daten.uebungen && !daten.plan) daten = { ...daten, plan: daten.uebungen };
+    const fehler = []; const profil = {}; const vorschau = [];
+    const f = (t) => fehler.push(t);
+
+    if ('einstellungen' in daten) {
+      const e = daten.einstellungen;
+      if (!e || typeof e !== 'object' || Array.isArray(e)) f('Einstellungen: muss ein Eintrag mit Feldern sein.');
+      else {
+        ['kraftTage', 'volleyTage', 'fussballTage', 'laufTage', 'radTage'].forEach((k) => {
+          if (k in e && !(Array.isArray(e[k]) && e[k].every((t) => WOCHENTAGE.includes(t)))) f('Einstellungen: „' + k + '“ darf nur Mo, Di, Mi, Do, Fr, Sa, So enthalten.');
+        });
+        if (e.module !== undefined && (typeof e.module !== 'object' || Object.values(e.module).some((v) => typeof v !== 'boolean'))) f('Einstellungen: „module“ braucht true oder false pro Sportart.');
+        if (e.start !== undefined && !istDatum(e.start)) f('Einstellungen: „start“ muss ein Datum JJJJ-MM-TT sein.');
+        if (e.deloadAlle !== undefined && !(Number.isInteger(e.deloadAlle) && e.deloadAlle >= 3 && e.deloadAlle <= 8)) f('Einstellungen: „deloadAlle“ muss eine ganze Zahl von 3 bis 8 sein.');
+        if (e.beinTag !== undefined && e.beinTag !== '' && !WOCHENTAGE.includes(e.beinTag)) f('Einstellungen: „beinTag“ muss ein Wochentag oder leer sein.');
+        if (!fehler.length) {
+          const b = einstellungenBereinigen({ ...e, module: { ...standardEinstellungen().module, ...(e.module || {}) } });
+          profil.einstellungen = b;
+          const an = ['kraft'].concat(SPORT_IDS).filter((k) => b.module[k]).map((k) => (k === 'kraft' ? 'Krafttraining' : SPORTARTEN[k].name));
+          vorschau.push('Sportarten: ' + (an.length ? an.join(', ') : 'keine eingeschaltet'));
+          if (b.module.kraft) vorschau.push('Krafttage: ' + b.kraftTage.join(', ') + (b.beinTag ? ' (schwerer Beintag: ' + b.beinTag + ')' : ''));
+          SPORT_IDS.filter((k) => b.module[k]).forEach((k) => vorschau.push(SPORTARTEN[k].name + ': ' + (b[SPORTARTEN[k].tage].join(', ') || 'keine festen Tage')));
+        }
+      }
+    }
+    if ('plan' in daten) {
+      if (Array.isArray(daten.plan) && daten.plan.length === 0) { profil.plan = []; vorschau.push('Plan: keine Übungen (kein Krafttraining)'); }
+      else {
+        const r = planPruefen(daten.plan);
+        if (r.fehler.length) r.fehler.forEach((x) => f('Plan, ' + x)); else { profil.plan = r.plan; vorschau.push('Plan: ' + r.plan.length + ' Übungen'); }
+      }
+    }
+    if ('spielplan' in daten) {
+      const sp = daten.spielplan;
+      if (!sp || typeof sp !== 'object' || Array.isArray(sp)) f('Spielplan: muss pro Sportart eine Liste enthalten, z. B. { "volleyball": [ … ] }.');
+      else {
+        profil.spielplan = {};
+        Object.keys(sp).forEach((id) => {
+          if (!SPORTARTEN[id] || SPORTARTEN[id].typ !== 'mannschaft') { f('Spielplan: „' + id + '“ ist keine Mannschaftssportart (volleyball oder fussball).'); return; }
+          if (!Array.isArray(sp[id])) { f('Spielplan ' + SPORTARTEN[id].name + ': muss eine Liste sein.'); return; }
+          const liste = [];
+          sp[id].forEach((x, i) => {
+            const nr = 'Spielplan ' + SPORTARTEN[id].name + ' Eintrag ' + (i + 1) + ': ';
+            if (!x || !istDatum(x.datum)) f(nr + '„datum“ muss JJJJ-MM-TT sein.');
+            else if (x.heim !== undefined && x.heim !== null && typeof x.heim !== 'boolean') f(nr + '„heim“ muss true, false oder null sein.');
+            else liste.push({ datum: x.datum, heim: x.heim === undefined ? null : x.heim, gegner: typeof x.gegner === 'string' ? x.gegner.trim().slice(0, 60) : '' });
+          });
+          profil.spielplan[id] = liste.sort((a, b) => (a.datum < b.datum ? -1 : 1));
+          vorschau.push('Spielplan ' + SPORTARTEN[id].name + ': ' + liste.length + (liste.length === 1 ? ' Spiel' : ' Spiele'));
+        });
+      }
+    }
+    if ('ernaehrung' in daten) {
+      const n = daten.ernaehrung;
+      if (!n || typeof n !== 'object' || Array.isArray(n)) f('Ernährung: muss ein Eintrag mit Feldern sein.');
+      else {
+        const aus = {};
+        const num = (k, lo, hi) => { if (n[k] === undefined || n[k] === null) return; if (typeof n[k] === 'number' && n[k] >= lo && n[k] <= hi) aus[k] = n[k]; else f('Ernährung: „' + k + '“ muss eine Zahl von ' + lo + ' bis ' + hi + ' sein.'); };
+        num('alter', 14, 80); num('groesse', 100, 250); num('schritte', 1000, 40000);
+        if (n.ziel !== undefined && n.ziel !== null) { if (ZIELE[n.ziel]) aus.ziel = n.ziel; else f('Ernährung: „ziel“ muss erhalt, aufbau oder abnehmen sein.'); }
+        profil.ernaehrung = aus;
+        vorschau.push('Ernährung: ' + (Object.keys(aus).length ? Object.keys(aus).join(', ') : 'übersprungen (später im Reiter Ernährung eintragen)'));
+      }
+    }
+    if ('koerperwerte' in daten) {
+      if (!Array.isArray(daten.koerperwerte)) f('Körperwerte: muss eine Liste sein.');
+      else {
+        const liste = [];
+        daten.koerperwerte.forEach((x, i) => {
+          const nr = 'Körperwert ' + (i + 1) + ': ';
+          const datum = x && x.datum === 'heute' ? heuteIso() : x && x.datum;
+          if (!x || !KOERPERWERTE[x.art]) f(nr + '„art“ muss Körpergewicht, Taille, Hals oder Sprunghöhe sein.');
+          else if (!istDatum(datum)) f(nr + '„datum“ muss JJJJ-MM-TT oder „heute“ sein.');
+          else if (!(typeof x.wert === 'number' && x.wert >= KOERPERWERTE[x.art][0] && x.wert <= KOERPERWERTE[x.art][1])) f(nr + '„wert“ liegt nicht zwischen ' + KOERPERWERTE[x.art].join(' und ') + '.');
+          else liste.push({ datum, art: x.art, wert: x.wert, notiz: typeof x.notiz === 'string' ? x.notiz.trim() : '' });
+        });
+        profil.koerperwerte = liste;
+        if (liste.length) vorschau.push('Körperwerte: ' + [...new Set(liste.map((x) => x.art))].join(', '));
+      }
+    }
+    return fehler.length ? { profil: null, fehler, vorschau: [] } : { profil, fehler: [], vorschau };
+  }
+
+  /** Aktueller Stand als Profil-Datei (JSON-Text). rows = Log, damit die Körperwerte mitkommen. */
+  function profilAlsText(teile) {
+    const t = teile || {};
+    const out = { version: 2 };
+    if (t.name) out.name = t.name;
+    out.einstellungen = t.einstellungen || einstellungen();
+    out.plan = t.plan || [];
+    if (t.spielplan && Object.keys(t.spielplan).some((k) => (t.spielplan[k] || []).length)) out.spielplan = t.spielplan;
+    if (t.ernaehrung && Object.keys(t.ernaehrung).length) out.ernaehrung = t.ernaehrung;
+    const kw = (t.rows || []).filter((r) => KOERPERWERTE[r.uebung]).sort((a, b) => (a.datum < b.datum ? -1 : 1))
+      .map((r) => ({ datum: r.datum, art: r.uebung, wert: r.gewicht, ...(r.notiz ? { notiz: r.notiz } : {}) }));
+    if (kw.length) out.koerperwerte = kw;
+    const ein = (o) => JSON.stringify(o);
+    return '{\n  "version": 2,\n' + (out.name ? '  "name": ' + ein(out.name) + ',\n' : '') +
+      '  "einstellungen": ' + JSON.stringify(out.einstellungen, null, 2).replace(/\n/g, '\n  ') + ',\n' +
+      '  "plan": [' + (out.plan.length ? '\n' + out.plan.map((u) => '    ' + ein(u)).join(',\n') + '\n  ' : '') + ']' +
+      (out.spielplan ? ',\n  "spielplan": {\n' + Object.keys(out.spielplan).map((k) => '    ' + ein(k) + ': [\n' + out.spielplan[k].map((x) => '      ' + ein(x)).join(',\n') + '\n    ]').join(',\n') + '\n  }' : '') +
+      (out.ernaehrung ? ',\n  "ernaehrung": ' + ein(out.ernaehrung) : '') +
+      (out.koerperwerte ? ',\n  "koerperwerte": [\n' + out.koerperwerte.map((x) => '    ' + ein(x)).join(',\n') + '\n  ]' : '') + '\n}\n';
+  }
+
+  /** Erst-Prompt: Der Chat fragt Sportarten, Tage, Ziele und Ernährung ab und liefert die Profil-Datei */
+  function planPromptStart() {
+    const beispiel = {
+      version: 2,
+      einstellungen: { module: { kraft: true, volleyball: true, fussball: false, laufen: true, radfahren: false }, kraftTage: ['Mo', 'Mi'], volleyTage: ['Di', 'Fr'], laufTage: ['Sa'], beinTag: 'Mi' },
+      plan: [{ name: 'Kniebeuge', tag: 'Mi', saetze: 4, wdh_min: 6, wdh_max: 8, schritt_kg: 2.5 }, { name: 'Plank', tag: 'Mo', saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null }],
+      spielplan: { volleyball: [{ datum: '2027-01-17', heim: false, gegner: 'Beispiel-Team' }] },
+      ernaehrung: { alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt' },
+      koerperwerte: [{ datum: 'heute', art: 'Körpergewicht', wert: 80 }],
+    };
+    return 'Du bist mein Trainer und richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
+      'ABLAUF (stelle immer nur einen Block Fragen, warte auf meine Antwort, erkläre kurz):\n\n' +
+      '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Laufen, Radfahren.\n\n' +
+      '2. Zu jeder gewählten Sportart:\n' +
+      '- Fußball und Volleyball: An welchen Tagen ist Mannschaftstraining? Wann sind die Spieltage? Das Spielplan-Datum (und ob Heim oder Auswärts, Gegner) ist optional, ich kann auch „überspringen“ sagen und die Spiele später in der App eintragen.\n' +
+      '- Laufen und Radfahren: An welchen Tagen mache ich das ungefähr regelmäßig? Optional, „keine festen Tage“ ist erlaubt.\n' +
+      '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
+      '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
+      '4. Fasse alles kurz zusammen und frage, ob es stimmt.\n\n' +
+      'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
+      'REGELN FÜR DAS JSON:\n' +
+      '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional).\n' +
+      '- einstellungen.module: true/false für kraft, volleyball, fussball, laufen, radfahren.\n' +
+      '- einstellungen.kraftTage, volleyTage, fussballTage, laufTage, radTage: Listen mit Mo, Di, Mi, Do, Fr, Sa, So (laufTage und radTage dürfen leer sein).\n' +
+      '- einstellungen.beinTag: Wochentag des schweren Beintrainings oder "" (keiner). Lass start und deloadAlle weg, außer ich wünsche es anders.\n' +
+      '- plan: Liste der Übungen. Jede Übung hat genau: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt). tag ist einer meiner Krafttage. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min nicht größer als wdh_max. schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null bei Körpergewichtsübungen. unterstuetzt: true nur für Übungen an einer Hilfsmaschine. Jeder Name nur einmal, Reihenfolge = Reihenfolge im Training, pro Tag etwa 4 bis 8 Übungen. Ohne Krafttraining: "plan": [].\n' +
+      '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele genannt habe.\n' +
+      '- ernaehrung: { "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
+      '- koerperwerte: Liste mit { "datum": "heute", "art": "Körpergewicht" | "Taille" | "Hals" | "Sprunghöhe", "wert": Zahl in kg bzw. cm }. Weglassen, wenn ich nichts genannt habe.\n' +
+      '- Erfinde keine Werte, die ich nicht genannt habe. Lass dafür den Teil weg.\n\n' +
+      'So sieht das Format aus (nur als Beispiel, nicht als mein Profil):\n' + JSON.stringify(beispiel, null, 2) + '\n';
+  }
+
   // ---------- Log-Zeilen <-> Verlauf ----------
   /** rows: [{datum, uebung, satz, gewicht, reps, rpe, notiz}] -> Einheiten einer Übung */
   function verlaufFuer(rows, uebung) {
@@ -337,7 +501,6 @@
   // ---------- Kalender-Ansicht und Trainingswert (Reiter Verlauf) ----------
   const VOLLEYBALL_ARTEN = { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' };
   // Tage, an denen laut plan.md bewusst kein Krafttraining ansteht (Weihnachten: nur Mo + Mi)
-  const FREIE_TAGE = ['2026-12-24']; // gilt nur im Beispiel-Kalender
 
   /** Alle Tage eines Monats (ym = 'JJJJ-MM') als ISO-Daten */
   function monatsTage(ym) {
@@ -351,7 +514,6 @@
     return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0');
   };
 
-  const TRAININGSTAGE = [1, 4]; // Standard: Volleyball-Training Di + Fr (Mo = 0); eingestellt wird es über volleyTage
 
   /** Status eines Tages für den Kalender. spiele = Spielplan [{ datum, ... }]
       -> { farbe: gruen | rot | blau | training | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
@@ -367,12 +529,12 @@
     const ausdauer = new Set(SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'ausdauer' && E.module[id]).map((id) => SPORTARTEN[id].uebung));
     if (tagRows.some((r) => namen.has(r.uebung) || ausdauer.has(r.uebung))) return { farbe: 'gruen', volley };
     if (datum < E.start) return { farbe: 'leer', volley };
-    const spiel = volley === 'Spiel' || (E.module.volleyball && (spiele || []).some((s) => s.datum === datum));
+    const spiel = volley === 'Spiel' || (aktiv.length > 0 && (spiele || []).some((s) => s.datum === datum));
     const training = volley === 'Training' || mannschaftTageIdx().includes(wochentag(datum));
     const geplant = ausdauerTageIdx().includes(wochentag(datum));
     if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'leer')), volley };
     const krafttag = kraftTageIdx().includes(wochentag(datum)) && uebungen.some((u) => WOCHENTAGE.indexOf(u.tag) === wochentag(datum)) &&
-      !(E.beispiel && FREIE_TAGE.includes(datum));
+      !E.freieTage.includes(datum);
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
     return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'grau')), volley };
   }
@@ -577,9 +739,9 @@
 
   return {
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    START, FESTE_WOCHEN, WOCHENTAGE, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
-    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
-    VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
+    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
+    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
   };
 });

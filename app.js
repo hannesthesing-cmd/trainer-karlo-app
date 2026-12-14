@@ -2,9 +2,7 @@
 (function () {
   'use strict';
   const L = window.Logik;
-  const STANDARD = window.UEBUNGEN;
-  let UEB = STANDARD;
-  const SPIELPLAN_FEST = window.SPIELPLAN || [];
+  let UEB = []; // Plan kommt aus dem Profil (Import); ohne Plan ist die Liste leer
   const KEY = 'trainer-karlo-v1';
   const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
@@ -34,11 +32,14 @@
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && Array.isArray(s.rows)) {
-        const p = s.plan ? L.planPruefen(s.plan) : null;
-        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: p && p.plan ? p.plan : null, einstellungen: s.einstellungen || null };
+        const p = Array.isArray(s.plan) && s.plan.length ? L.planPruefen(s.plan) : null;
+        // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
+        const alt = s.eingerichtet === true || s.rows.length > 0 || !!s.einstellungen || !!s.plan;
+        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
+          einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, eingerichtet: alt };
       }
     } catch (e) { /* kaputt oder nicht verfügbar: leer starten */ }
-    return { rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null };
+    return { rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false };
   }
   let speicherOk = true;
   function speichern() {
@@ -50,7 +51,7 @@
   const heute = L.heuteIso();
   // Krafttage kommen aus den Einstellungen (Standard Mo, Mi, Do); Volleyball-Tage ebenso (Standard Di, Fr)
   const kraftWT = () => L.kraftTageIdx();
-  const spiele = () => (L.einstellungen().module.volleyball && L.einstellungen().beispiel ? SPIELPLAN_FEST : []);
+  const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
   const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, mArt: 'Training', sport: null };
@@ -195,7 +196,7 @@
 
   // Spielplan (fest) plus selbst eingetragene Spiele (Reiter Volleyball), ein Eintrag pro Spiel
   function alleSpiele(id) {
-    const SPIELE = id === 'volleyball' ? spiele() : [];   // fester Spielplan gibt es nur für Volleyball (Beispiel)
+    const SPIELE = S.spielplan[id] || [];   // Spielplan kommt aus dem Profil
     const fest = new Set(SPIELE.map((x) => x.datum));
     const eigene = S.rows.filter((r) => r.uebung === L.SPORTARTEN[id].arten.Spiel && !fest.has(r.datum))
       .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
@@ -232,10 +233,11 @@
     const wt = L.wochentag(ui.datum);
     const tag = TAGE[wt];
     // Tagesnamen gibt es nur im Beispiel-Plan; sonst steht nur der Wochentag da
-    const titel = L.einstellungen().beispiel ? { Mo: 'Oberkörper schwer + Rumpf', Mi: 'Beine schwer + Sprung', Do: 'Oberkörper Aufbau + Prävention' }[tag] : null;
+    const titel = L.einstellungen().tagesnamen[tag] || null;
     wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')));
     const heutige = sichtbareUebungen(tag);
-    if (!heutige.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' ist im Plan keine Übung eingetragen. Ändere den Plan im Reiter Verlauf oder die Krafttage in den Einstellungen.'));
+    if (!UEB.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Es ist noch kein Trainingsplan eingerichtet. Importiere deinen Plan im Reiter Verlauf unter „Plan ändern“.'));
+    else if (!heutige.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' ist im Plan keine Übung eingetragen. Ändere den Plan im Reiter Verlauf oder die Krafttage in den Einstellungen.'));
     heutige.forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
     return wurzel;
   }
@@ -394,48 +396,81 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  // ---------- Trainingsplan als Datei ----------
-  function planBereich() {
-    const eigen = !!S.plan;
-    const feld = el('textarea', { rows: 6, placeholder: 'Plan als JSON hier einfügen …', value: ui.planText, oninput: () => { ui.planText = feld.value; ui.planPruefung = null; } });
-    const aus = el('div', {});
-    const setzen = (plan) => { S.plan = plan; UEB = plan || STANDARD; ui.alt = {}; ui.offen = {}; ui.planText = ''; ui.planPruefung = null; speichern(); };
+  // ---------- Profil und Trainingsplan als Datei ----------
+  /** Übernimmt ein geprüftes Profil. Ersetzt nur, was in der Datei steht. Einträge im Log bleiben. */
+  function profilUebernehmen(profil) {
+    if (profil.einstellungen) { S.einstellungen = profil.einstellungen; L.setzeEinstellungen(S.einstellungen); }
+    if (profil.plan) { S.plan = profil.plan; UEB = profil.plan; }
+    if (profil.spielplan) S.spielplan = { ...S.spielplan, ...profil.spielplan };
+    if (profil.ernaehrung) S.profil = { ...S.profil, ...profil.ernaehrung };
+    (profil.koerperwerte || []).forEach((k) => {
+      S.rows = S.rows.filter((r) => !(r.uebung === k.art && r.datum === k.datum))
+        .concat({ datum: k.datum, uebung: k.art, satz: 1, gewicht: k.wert, reps: null, rpe: null, notiz: k.notiz || '' });
+    });
+    S.eingerichtet = true;
+    ui.alt = {}; ui.offen = {}; ui.planText = ''; ui.planPruefung = null; ui.planOffen = false; ui.datum = naechsterKrafttag(heute); ui.tab = ersterReiter();
+    speichern();
+  }
 
+  function kopierenMit(aus, feld, text, ok) {
+    const zeigen = () => { feld.value = text; ui.planText = text; feld.focus(); feld.select(); aus.replaceChildren(el('div', { class: 'banner gelb' }, 'Kopieren nicht möglich. Der Text steht im Feld, markiere und kopiere ihn von dort.')); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { aus.replaceChildren(el('div', { class: 'banner blau' }, ok)); }).catch(zeigen);
+    else zeigen();
+  }
+
+  /** Eingabefeld, Prüfung und Vorschau für ein Profil; wird im Willkommensbildschirm und im Plan-Bereich genutzt */
+  function profilImport() {
+    const feld = el('textarea', { rows: 6, placeholder: 'Profil als JSON hier einfügen …', value: ui.planText, oninput: () => { ui.planText = feld.value; ui.planPruefung = null; } });
+    const aus = el('div', {});
     const p = ui.planPruefung;
     if (p && p.fehler.length) {
       aus.append(el('div', { class: 'banner rot' }, el('b', {}, 'Nichts übernommen. Das muss korrigiert werden:'),
         el('ul', { class: 'einfach' }, p.fehler.slice(0, 8).map((f) => el('li', {}, f))), p.fehler.length > 8 ? '… und ' + (p.fehler.length - 8) + ' weitere.' : null));
     } else if (p) {
-      const a = L.planAenderungen(UEB, p.plan, S.rows);
-      aus.append(el('div', { class: 'banner blau' }, el('b', {}, 'Plan ist gültig: ' + p.plan.length + ' Übungen.'),
-        a.neu.length ? el('div', {}, 'Neu: ' + a.neu.join(', ')) : null,
-        a.entfallen.length ? el('div', {}, 'Achtung, kommt nicht mehr vor (Einträge bleiben im Log, werden aber nicht mehr angezeigt): ' +
-          a.entfallen.map((e) => e.name + ' (' + e.zeilen + ' Zeilen)').join(', ')) : null));
-      aus.append(el('button', { class: 'knopf voll', onclick: () => { setzen(p.plan); ui.meldung = 'Neuer Plan aktiv: ' + p.plan.length + ' Übungen.'; render(); } }, 'Plan übernehmen'));
+      const a = p.profil.plan ? L.planAenderungen(UEB, p.profil.plan, S.rows) : { neu: [], entfallen: [] };
+      aus.append(el('div', { class: 'banner blau' }, el('b', {}, 'Das Profil ist gültig und stellt die App so ein:'),
+        el('ul', { class: 'einfach' }, p.vorschau.map((t) => el('li', {}, t))),
+        a.entfallen.length ? el('div', {}, 'Achtung, kommt nicht mehr vor (Einträge bleiben im Log, werden aber nicht mehr angezeigt): ' + a.entfallen.map((e) => e.name + ' (' + e.zeilen + ' Zeilen)').join(', ')) : null,
+        el('div', { class: 'leise' }, 'Ersetzt wird nur, was in der Datei steht. Deine Trainingseinträge bleiben erhalten.')));
+      aus.append(el('button', { class: 'knopf voll', onclick: () => { profilUebernehmen(p.profil); ui.meldung = 'Profil übernommen.'; render(); window.scrollTo(0, 0); } }, 'Profil übernehmen'));
     }
+    return { feld, aus, kopieren: (text, ok) => kopierenMit(aus, feld, text, ok),
+      knoepfe: el('button', { class: 'knopf leise voll', onclick: () => { ui.planText = feld.value; ui.planPruefung = L.profilPruefen(feld.value); render(); } }, 'Prüfen') };
+  }
 
-    const kopieren = (text, ok) => {
-      const zeigen = () => { ui.meldung = ''; feld.value = text; ui.planText = text; feld.focus(); feld.select(); aus.replaceChildren(el('div', { class: 'banner gelb' }, 'Kopieren nicht möglich. Der Text steht im Feld, markiere und kopiere ihn von dort.')); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { aus.replaceChildren(el('div', { class: 'banner blau' }, ok)); }).catch(zeigen);
-      else zeigen();
-    };
+  function willkommenAnsicht() {
+    const imp = profilImport();
+    return el('div', {}, el('h1', {}, 'Willkommen'),
+      el('div', { class: 'leise' }, 'Die App startet leer und richtet sich nach dir. So geht es in drei Schritten:'),
+      el('div', { class: 'karte' }, el('h2', {}, '1. Prompt kopieren'),
+        el('div', { class: 'leise' }, 'In einen Chat mit Claude (oder einem anderen KI-Chat) einfügen. Der Chat fragt dich nach deinen Sportarten, Trainingstagen, Zielen und optional deiner Ernährung.'),
+        el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptStart(), 'Prompt kopiert. Jetzt im Chat einfügen und die Fragen beantworten.') }, 'Prompt für die Einrichtung kopieren')),
+      el('div', { class: 'karte' }, el('h2', {}, '2. Antwort einfügen'),
+        el('div', { class: 'leise' }, 'Am Ende gibt dir der Chat eine Profil-Datei als JSON. Füge sie hier ein und tippe auf „Prüfen“.'),
+        imp.feld, imp.knoepfe, imp.aus),
+      el('div', { class: 'karte' }, el('h2', {}, '3. Loslegen'),
+        el('div', { class: 'leise' }, 'Du hast schon eine Profil-Datei (z. B. von einem anderen Gerät)? Füge sie oben ein. Alles bleibt auf deinem Gerät.')),
+      el('button', { class: 'text', onclick: () => { S.eingerichtet = true; speichern(); ui.tab = 'einstellungen'; render(); } }, 'Ohne Profil starten (Sportarten selbst einstellen)'));
+  }
 
+  function planBereich() {
+    const eigen = !!S.plan && S.plan.length > 0;
+    const imp = profilImport();
     if (!ui.planOffen) {
-      return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
-        el('div', { class: 'leise' }, (eigen ? 'Eigener Plan' : 'Standardplan') + ' · ' + UEB.length + ' Übungen'),
-        el('button', { class: 'knopf leise voll', onclick: () => { ui.planOffen = true; render(); } }, 'Plan ändern'));
+      return el('div', { class: 'karte' }, el('h2', {}, 'Profil und Trainingsplan'),
+        el('div', { class: 'leise' }, (eigen ? UEB.length + ' Übungen im Plan' : 'Noch kein Trainingsplan')),
+        el('button', { class: 'knopf leise voll', onclick: () => { ui.planOffen = true; render(); } }, 'Plan oder Profil ändern'));
     }
-    return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
-      el('div', { class: 'leise' }, eigen ? 'Eigener Plan aktiv (' + UEB.length + ' Übungen).' : 'Standardplan aktiv (' + UEB.length + ' Übungen).'),
-      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Neuer Plan: Prompt kopieren, in einen Chat (z. B. Claude oder ChatGPT) einfügen, Fragen beantworten, die JSON-Antwort unten einfügen und prüfen.'),
-      el('button', { class: 'knopf voll', onclick: () => kopieren(L.planPromptNeu(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen.') }, 'Prompt: neuen Plan erstellen lassen (kopieren)'),
-      el('button', { class: 'knopf leise voll', onclick: () => kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Prompt: meinen aktuellen Plan ändern (kopieren)'),
-      el('button', { class: 'knopf leise voll', onclick: () => herunterladen('uebungen-' + heute + '.json', L.planAlsText(UEB) + '\n') }, 'Plan als Datei exportieren (JSON)'),
-      el('label', {}, 'Neuen Plan einfügen'), feld,
-      el('button', { class: 'knopf leise voll', onclick: () => { ui.planText = feld.value; ui.planPruefung = L.planPruefen(feld.value); render(); } }, 'Prüfen'),
-      aus,
+    return el('div', { class: 'karte' }, el('h2', {}, 'Profil und Trainingsplan'),
+      el('div', { class: 'leise' }, eigen ? UEB.length + ' Übungen im Plan.' : 'Noch kein Trainingsplan eingerichtet.'),
+      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Prompt kopieren, in einen Chat (z. B. Claude oder ChatGPT) einfügen, Fragen beantworten, die JSON-Antwort unten einfügen und prüfen.'),
+      el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptStart(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen.') }, 'Prompt: alles neu einrichten (kopieren)'),
+      el('button', { class: 'knopf leise voll', onclick: () => imp.kopieren(L.planPromptNeu(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen. Das Ergebnis ist nur ein Trainingsplan.') }, 'Prompt: nur neuen Trainingsplan (kopieren)'),
+      el('button', { class: 'knopf leise voll', onclick: () => imp.kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Prompt: meinen Plan ändern (kopieren)'),
+      el('button', { class: 'knopf leise voll', onclick: () => herunterladen('profil-' + heute + '.json', L.profilAlsText({ einstellungen: L.einstellungen(), plan: UEB, spielplan: S.spielplan, ernaehrung: S.profil, rows: S.rows })) }, 'Profil exportieren (JSON)'),
+      el('label', {}, 'Profil oder Plan einfügen'), imp.feld, imp.knoepfe, imp.aus,
       el('button', { class: 'text', onclick: () => { ui.planOffen = false; ui.planPruefung = null; render(); } }, 'Schließen'),
-      eigen ? el('button', { class: 'knopf rot voll', onclick: () => { setzen(null); ui.meldung = 'Standardplan wiederhergestellt.'; render(); } }, 'Standardplan wiederherstellen') : null);
+      eigen ? el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Trainingsplan wirklich entfernen? Deine Trainingseinträge bleiben erhalten.')) { S.plan = []; UEB = []; ui.alt = {}; ui.offen = {}; speichern(); ui.meldung = 'Plan entfernt.'; render(); } } }, 'Plan entfernen') : null);
   }
 
   // ---------- Kalender und Kurven ----------
@@ -748,11 +783,11 @@
       el('label', {}, 'Start (wird auf den Montag der Woche gesetzt)'), start,
       el('label', {}, 'Deload-Woche (weniger Sätze, Gewichte halten)'), takt));
 
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Beispiel von Hannes'),
-      schalter('Beispiel-Kalender verwenden', e.beispiel, (v) => aendern({ beispiel: v })),
-      el('div', { class: 'leise' }, 'Enthält den Spielplan der Tecklenburger Land Volleys II, die Spielwoche am 11.01., den freien 24.12. und die Tagesnamen (z. B. „Beine schwer + Sprung“). Ausschalten für einen eigenen Plan ohne diese Besonderheiten.')));
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Profil'),
+      el('div', { class: 'leise' }, 'Alles auf einmal einrichten (oder sichern): Prompt kopieren, im Chat beantworten, JSON einfügen. Du findest das im Reiter Verlauf unter „Plan oder Profil ändern“.'),
+      el('button', { class: 'knopf leise voll', onclick: () => { ui.tab = 'verlauf'; ui.planOffen = true; render(); window.scrollTo(0, 0); } }, 'Profil importieren oder exportieren')));
 
-    wurzel.append(el('button', { class: 'knopf leise voll', onclick: () => { S.einstellungen = null; L.setzeEinstellungen(null); speichern(); ui.datum = naechsterKrafttag(heute); render(); } }, 'Auf Standard zurücksetzen'));
+    wurzel.append(el('button', { class: 'knopf leise voll', onclick: () => { S.einstellungen = null; L.setzeEinstellungen(null); speichern(); ui.datum = naechsterKrafttag(heute); render(); } }, 'Einstellungen zurücksetzen (alle Sportarten aus)'));
     return wurzel;
   }
 
@@ -768,6 +803,11 @@
     return L.reiterIds().map((id) => [id, AUSWAHL[id][0], AUSWAHL[id][1], AUSWAHL[id][2]]);
   }
   function render() {
+    if (!S.eingerichtet) {
+      document.getElementById('inhalt').replaceChildren(willkommenAnsicht());
+      document.getElementById('nav').replaceChildren();
+      return;
+    }
     const TABS = reiter();
     const tab = TABS.find((t) => t[0] === ui.tab) || TABS[0];
     ui.tab = tab[0];
