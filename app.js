@@ -169,9 +169,16 @@
     return karte;
   }
 
-  const spieleAm = (d) => SPIELE.filter((x) => x.datum === d);
+  // Spielplan (fest) plus selbst eingetragene Spiele (Reiter Volleyball), ein Eintrag pro Spiel
+  function alleSpiele() {
+    const fest = new Set(SPIELE.map((x) => x.datum));
+    const eigene = S.rows.filter((r) => r.uebung === L.VOLLEYBALL_ARTEN.Spiel && !fest.has(r.datum))
+      .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
+    return SPIELE.concat(eigene).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+  }
+  const spieleAm = (d) => alleSpiele().filter((x) => x.datum === d);
   const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumKurz(x.datum) + ' · ' : '') +
-    x.zeit + ' Uhr · ' + (x.heim ? 'Heim' : 'Auswärts') + ' · ' + x.gegner;
+    [x.heim === null ? null : (x.heim ? 'Heim' : 'Auswärts'), x.gegner || (x.eigen ? 'eigener Eintrag' : '')].filter(Boolean).join(' · ');
 
   function trainingAnsicht() {
     const wurzel = el('div', {});
@@ -225,7 +232,7 @@
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     ui.volleyDatum = ui.volleyDatum || heute;
 
-    const kommend = SPIELE.filter((x) => x.datum >= heute).slice(0, 5);
+    const kommend = alleSpiele().filter((x) => x.datum >= heute).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
       el('div', { class: 'leise' }, 'Training: Dienstag und Freitag.'),
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
@@ -233,8 +240,8 @@
 
     const datum = el('input', { type: 'date', value: ui.volleyDatum, onchange: () => { ui.volleyDatum = datum.value || heute; } });
     const eintraege = S.rows.filter((r) => VOLLEY_NAMEN.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball eintragen'),
-      el('div', { class: 'leise' }, 'Training und Spiele erscheinen im Kalender (Reiter Verlauf).'),
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spiel oder Training hinzufügen'),
+      el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(L.VOLLEYBALL_ARTEN).map((a) =>
         el('button', { class: 'knopf' + (ui.volleyArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.volleyArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
