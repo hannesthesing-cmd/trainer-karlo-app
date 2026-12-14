@@ -9,8 +9,19 @@
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
   const STATUS_NAME = { start: 'Start', steigern: 'Steigern', halten: 'Halten', senken: 'Leichter', deload: 'Deload', manuell: 'Manuell' };
   const MESSWERTE = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Sprunghöhe': 'cm' };
-  const WARMUP = ['Locker laufen', 'Knie-zur-Wand', 'Tiefe Kniebeuge', 'Ausfallschritt mit Drehung', 'Einbeinige Hüftbrücke',
-    'Reverse Lunge', 'Mini-Band-Seitschritte', 'Wadenheben', 'Band-Außenrotation', 'Squat Jumps (halbe Kraft)', 'Block-Sprünge'];
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  // Schlichte Linien-Symbole (24 × 24), Farbe kommt vom Reiter
+  const ICONS = {
+    training: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+    volleyball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c2 3 2.5 6.5 0 9-2.5 2.5-6.5 3-9 2M12 12c3.5-1 6.5 0 9 3M12 12c-1 4-3 6.5-6 8"/>',
+    verlauf: '<path d="M3 20h18M4 16l5-5 4 3 7-8"/>',
+    ernaehrung: '<circle cx="12" cy="12" r="5.500"/><path d="M3 3v5.500a1.500 1.500 0 0 0 3 0V3M4.500 3v18M21 21V3c-2 1.500-3 4-3 7h3"/>',
+  };
+  function icon(name) {
+    const s = document.createElement('span');
+    s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+    return s;
+  }
 
   // ---------- Speicher ----------
   function laden() {
@@ -30,7 +41,7 @@
   const S = laden();
   if (S.plan) UEB = S.plan;
   const heute = L.heuteIso();
-  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false };
+  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -190,14 +201,62 @@
       sichtbareUebungen(tag).forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
     } else if ([1, 4].includes(wt)) {
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball-Training'),
-        el('div', { class: 'leise' }, 'Heute kein Krafttraining. Warm-up (ca. 14 Min.):'), el('ul', { class: 'einfach' }, WARMUP.map((w) => el('li', {}, w)))));
+        el('div', { class: 'leise' }, 'Heute kein Krafttraining.'),
+        el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
     } else if (wt === 5) {
       const doppel = L.DOPPELSPIELWOCHEN.some((d) => L.addTage(d, 5) === ui.datum);
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, doppel ? 'Doppelspieltag' : 'Spieltag'),
-        el('div', { class: 'leise' }, 'Kein Krafttraining. Warm-up:'), el('ul', { class: 'einfach' }, WARMUP.map((w) => el('li', {}, w)))));
+        el('div', { class: 'leise' }, 'Kein Krafttraining.'),
+        el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
     } else {
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Ruhetag'),
         el('div', { class: 'leise' }, 'Erholung. Wiege dich morgens und trage das Gewicht im Reiter „Verlauf“ ein. Denk an die Sicherung deiner Daten.')));
+    }
+    return wurzel;
+  }
+
+  // ---------- Volleyball ----------
+  const PRAEVENTION = ['Drop-Landings', 'Außenrotation Kabel', 'Reverse Fly', 'Einbeiniges Wadenheben'];
+  const VOLLEY_NAMEN = Object.values(L.VOLLEYBALL_ARTEN);
+
+  function volleyballAnsicht() {
+    const wurzel = el('div', {}, el('h1', {}, 'Volleyball'));
+    if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
+    ui.volleyDatum = ui.volleyDatum || heute;
+
+    const datum = el('input', { type: 'date', value: ui.volleyDatum, onchange: () => { ui.volleyDatum = datum.value || heute; } });
+    const eintraege = S.rows.filter((r) => VOLLEY_NAMEN.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball eintragen'),
+      el('div', { class: 'leise' }, 'Training und Spiele erscheinen im Kalender (Reiter Verlauf).'),
+      el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(L.VOLLEYBALL_ARTEN).map((a) =>
+        el('button', { class: 'knopf' + (ui.volleyArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.volleyArt = a; render(); } }, a))),
+      el('label', {}, 'Datum'), datum,
+      el('button', { class: 'knopf voll', onclick: () => {
+        const d = datum.value || heute;
+        S.rows = S.rows.filter((r) => !(r.datum === d && VOLLEY_NAMEN.includes(r.uebung)))
+          .concat({ datum: d, uebung: L.VOLLEYBALL_ARTEN[ui.volleyArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: '' });
+        speichern(); ui.meldung = 'Gespeichert: ' + ui.volleyArt + ' am ' + datumKurz(d); render();
+      } }, 'Speichern'),
+      eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
+        el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace('Volleyball-', '')),
+        el('td', { style: 'text-align:right' }, el('button', { class: 'text', 'aria-label': 'Eintrag entfernen', onclick: () => {
+          S.rows = S.rows.filter((x) => x !== r); speichern(); render();
+        } }, 'Entfernen'))))) : null));
+
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Warm-up (ca. 14 Min.)'),
+      el('div', { class: 'leise' }, 'Vor Training und Spiel. Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt.')));
+    (window.WARMUP_PHASEN || []).forEach((ph) => {
+      wurzel.append(el('div', { class: 'karte' },
+        el('div', { class: 'zeile spreizen' }, el('h2', {}, ph.name), el('span', { class: 'badge' }, 'ca. ' + ph.minuten + ' Min.')),
+        ph.uebungen.map((u) => el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, u.name), el('span', { class: 'leise' }, u.dosis)),
+          el('div', { class: 'leise' }, u.hinweis)))));
+    });
+
+    const kraeft = PRAEVENTION.map((n) => UEB.find((u) => u.name === n)).filter(Boolean);
+    if (kraeft.length) {
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Kräftigung für Volleyball'),
+        el('div', { class: 'leise' }, 'Gehört zur Prävention am Donnerstag und wird im Reiter Training eingetragen.'),
+        el('ul', { class: 'einfach' }, kraeft.map((u) => el('li', {}, u.name + ' · ' + L.repsText(u))))));
     }
     return wurzel;
   }
@@ -276,10 +335,119 @@
       eigen ? el('button', { class: 'knopf rot voll', onclick: () => { setzen(null); ui.meldung = 'Standardplan wiederhergestellt.'; render(); } }, 'Standardplan wiederherstellen') : null);
   }
 
+  // ---------- Kalender und Kurven ----------
+  function kalenderKarte() {
+    const tage = L.monatsTage(ui.monat);
+    const [j, m] = ui.monat.split('-').map(Number);
+    const zellen = [];
+    for (let i = 0; i < L.wochentag(tage[0]); i++) zellen.push(el('div', {}));
+    const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute));
+    tage.forEach((d, i) => {
+      const st = status[i];
+      zellen.push(el('button', {
+        class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
+        'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
+        onclick: () => { ui.datum = d; ui.tab = 'training'; render(); window.scrollTo(0, 0); },
+      }, String(Number(d.slice(8))), st.volley ? el('i', { class: 'punkt' }) : null));
+    });
+    const gruen = status.filter((s) => s.farbe === 'gruen').length;
+    const geplant = gruen + status.filter((s) => s.farbe === 'rot').length;
+    const sprung = (n) => () => { ui.monat = L.monatVerschieben(ui.monat, n); render(); };
+    return el('div', { class: 'karte' },
+      el('div', { class: 'zeile spreizen' },
+        el('button', { class: 'knopf leise', 'aria-label': 'Vorheriges Jahr', onclick: sprung(-12) }, '«'),
+        el('button', { class: 'knopf leise', 'aria-label': 'Vorheriger Monat', onclick: sprung(-1) }, '‹'),
+        el('h2', { style: 'margin:0;flex:1;text-align:center' }, MONATE[m - 1] + ' ' + j),
+        el('button', { class: 'knopf leise', 'aria-label': 'Nächster Monat', onclick: sprung(1) }, '›'),
+        el('button', { class: 'knopf leise', 'aria-label': 'Nächstes Jahr', onclick: sprung(12) }, '»')),
+      el('div', { class: 'kal kopf' }, TAGE.map((t) => el('div', {}, t))),
+      el('div', { class: 'kal' }, zellen),
+      el('div', { class: 'legende' },
+        el('span', {}, el('i', { class: 'kasten gruen' }), 'Kraft trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'ausgelassen'),
+        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag'),
+        el('span', {}, el('i', { class: 'punkt' }), 'Volleyball')),
+      geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
+  }
+
+  function diagramm(punkte) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, a, text) => { const e = document.createElementNS(NS, tag); Object.entries(a || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text !== undefined) e.textContent = text; return e; };
+    const B = 320, H = 190, l = 40, r = 12, t = 12, u = 28;
+    const svg = mk('svg', { viewBox: '0 0 ' + B + ' ' + H, class: 'diagramm', role: 'img', 'aria-label': 'Verlauf über die Zeit' });
+    const tag = 86400000;
+    let x0 = Date.parse(punkte[0].datum + 'T00:00:00Z'); let x1 = Date.parse(punkte[punkte.length - 1].datum + 'T00:00:00Z');
+    if (x1 - x0 < 7 * tag) { const mitte = (x0 + x1) / 2; x0 = mitte - 3.5 * tag; x1 = mitte + 3.5 * tag; }
+    const ys = punkte.map((p) => p.wert);
+    let lo = Math.min(...ys); let hi = Math.max(...ys);
+    const spanne = hi - lo || Math.max(1, Math.abs(hi) * 0.1);
+    lo -= spanne * 0.15; hi += spanne * 0.15;
+    const X = (d) => l + ((Date.parse(d + 'T00:00:00Z') - x0) / (x1 - x0)) * (B - l - r);
+    const Y = (v) => t + (1 - (v - lo) / (hi - lo)) * (H - t - u);
+    [0, 0.5, 1].forEach((f) => {
+      const v = lo + (hi - lo) * f;
+      svg.append(mk('line', { x1: l, x2: B - r, y1: Y(v), y2: Y(v), class: 'achse' }), mk('text', { x: l - 4, y: Y(v) + 4, 'text-anchor': 'end', class: 'beschr' }, fmt(Math.round(v * 10) / 10)));
+    });
+    const kurz = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4);
+    svg.append(mk('text', { x: l, y: H - 8, class: 'beschr' }, kurz(punkte[0].datum)),
+      mk('text', { x: B - r, y: H - 8, 'text-anchor': 'end', class: 'beschr' }, kurz(punkte[punkte.length - 1].datum)));
+    if (punkte.length > 1) svg.append(mk('polyline', { points: punkte.map((p) => X(p.datum) + ',' + Y(p.wert)).join(' '), class: 'kurve' }));
+    punkte.forEach((p) => svg.append(mk('circle', { cx: X(p.datum), cy: Y(p.wert), r: 3.5, class: 'punktkurve' })));
+    return svg;
+  }
+
+  function kurvenDaten(name) {
+    const cfg = UEB.find((x) => x.name === name);
+    if (cfg) return { punkte: L.trainingswerte(S.rows, cfg), einheit: 'kg', cfg };
+    return { punkte: L.messwerte(S.rows, name), einheit: MESSWERTE[name], cfg: null };
+  }
+
+  function uebungsListe() {
+    const namen = UEB.map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
+    if (!namen.length) return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Sobald du etwas einträgst, erscheinen hier deine Übungen mit Kurve.'));
+    return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Tippe auf eine Übung für die Kurve.'),
+      namen.map((n) => {
+        const d = kurvenDaten(n);
+        const letzte = d.punkte.length ? d.punkte[d.punkte.length - 1].wert : null;
+        return el('button', { class: 'listenzeile', onclick: () => { ui.verlaufUebung = n; render(); window.scrollTo(0, 0); } },
+          el('span', {}, n), el('span', { class: 'leise' }, letzte === null ? '–' : fmt(letzte) + ' ' + d.einheit));
+      }));
+  }
+
+  function uebungsDetail(name) {
+    const d = kurvenDaten(name);
+    const karte = el('div', { class: 'karte' },
+      el('div', { class: 'zeile spreizen' }, el('h2', {}, name), el('button', { class: 'knopf leise', onclick: () => { ui.verlaufUebung = null; render(); } }, 'Zurück')));
+    if (!d.punkte.length) {
+      karte.append(el('div', { class: 'banner gelb' }, d.cfg && d.cfg.unterstuetzt
+        ? 'Für die Kurve brauche ich dein Körpergewicht. Trage es im Verlauf unter „Körperwerte“ ein.'
+        : 'Noch keine Werte mit Wiederholungen.'));
+      return karte;
+    }
+    if (d.cfg) {
+      karte.append(el('div', { class: 'leise' }, d.cfg.unterstuetzt
+        ? 'Wert = geschätztes Maximalgewicht aus Körpergewicht minus Unterstützung und Wiederholungen (bester Satz). Weniger Hilfe = höhere Kurve.'
+        : (d.cfg.schritt_kg === null
+          ? 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Ohne Zusatzgewicht zählen die Wiederholungen. Bei solchen Übungen nur grob vergleichbar.'
+          : 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Mehr Wiederholungen oder mehr Gewicht lassen die Kurve steigen.')));
+    }
+    karte.append(diagramm(d.punkte));
+    const erster = d.punkte[0].wert; const letzter = d.punkte[d.punkte.length - 1].wert;
+    const best = Math.max(...d.punkte.map((p) => p.wert));
+    const proz = erster ? Math.round((letzter / erster - 1) * 1000) / 10 : null;
+    karte.append(el('div', { class: 'zahlen' },
+      el('div', { class: 'zahl' }, el('b', {}, fmt(letzter) + ' ' + d.einheit), 'Zuletzt'),
+      el('div', { class: 'zahl' }, el('b', {}, fmt(best) + ' ' + d.einheit), 'Bestwert'),
+      el('div', { class: 'zahl' }, el('b', {}, d.punkte.length), d.punkte.length === 1 ? 'Eintrag' : 'Einträge'),
+      el('div', { class: 'zahl' }, el('b', {}, proz === null || d.punkte.length < 2 ? '–' : (proz > 0 ? '+' : '') + fmt(proz) + ' %'), 'seit Beginn')));
+    return karte;
+  }
+
   function verlaufAnsicht() {
     const wurzel = el('div', {}, el('h1', {}, 'Verlauf'));
     if (!speicherOk) wurzel.append(el('div', { class: 'banner rot' }, 'Speichern im Browser ist nicht möglich (privater Modus?). Deine Eingaben gehen verloren. Exportiere regelmäßig.'));
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
+    wurzel.append(kalenderKarte());
+    wurzel.append(ui.verlaufUebung ? uebungsDetail(ui.verlaufUebung) : uebungsListe());
     wurzel.append(messwertBereich(render));
 
     const gw = wochenSchnitte('Körpergewicht');
@@ -429,14 +597,15 @@
   }
 
   // ---------- Rahmen ----------
-  const TABS = [['training', '🏋️', 'Training', trainingAnsicht], ['ernaehrung', '🍽️', 'Ernährung', ernaehrungAnsicht], ['verlauf', '📈', 'Verlauf', verlaufAnsicht]];
+  const TABS = [['training', 'training', 'Training', trainingAnsicht], ['volleyball', 'volleyball', 'Volleyball', volleyballAnsicht],
+    ['verlauf', 'verlauf', 'Verlauf', verlaufAnsicht], ['ernaehrung', 'ernaehrung', 'Ernährung', ernaehrungAnsicht]];
   function render() {
     const tab = TABS.find((t) => t[0] === ui.tab) || TABS[0];
     const inhalt = document.getElementById('inhalt');
     inhalt.replaceChildren(tab[3]());
     document.getElementById('nav').replaceChildren(...TABS.map((t) => el('button', {
       class: t[0] === ui.tab ? 'aktiv' : '', onclick: () => { ui.tab = t[0]; ui.meldung = ''; render(); window.scrollTo(0, 0); },
-    }, el('b', {}, t[1]), t[2])));
+    }, el('b', {}, icon(t[1])), t[2])));
   }
   render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

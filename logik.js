@@ -234,6 +234,67 @@
     }));
   }
 
+  // ---------- Kalender-Ansicht und Trainingswert (Reiter Verlauf) ----------
+  const VOLLEYBALL_ARTEN = { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' };
+  const KRAFT_TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  // Tage, an denen laut plan.md bewusst kein Krafttraining ansteht (Weihnachten: nur Mo + Mi)
+  const FREIE_TAGE = ['2026-12-24'];
+
+  /** Alle Tage eines Monats (ym = 'JJJJ-MM') als ISO-Daten */
+  function monatsTage(ym) {
+    const [j, m] = ym.split('-').map(Number);
+    const n = new Date(Date.UTC(j, m, 0)).getUTCDate();
+    return Array.from({ length: n }, (_, i) => ym + '-' + String(i + 1).padStart(2, '0'));
+  }
+  const monatVerschieben = (ym, n) => {
+    const [j, m] = ym.split('-').map(Number);
+    const t = new Date(Date.UTC(j, m - 1 + n, 1));
+    return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0');
+  };
+
+  /** Status eines Tages für den Kalender.
+      -> { farbe: gruen | rot | blau | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
+      gruen = Kraft trainiert, rot = Krafttag ausgelassen (nur Vergangenheit), blau = Spiel ohne Kraft,
+      grau = Ruhetag, offen = Krafttag heute noch nicht trainiert, leer = Zukunft oder vor Planstart */
+  function tagesstatus(rows, uebungen, datum, heute) {
+    const tagRows = rows.filter((r) => r.datum === datum);
+    const volley = tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Spiel) ? 'Spiel'
+      : tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Training) ? 'Training' : null;
+    const namen = new Set(uebungen.map((u) => u.name));
+    if (tagRows.some((r) => namen.has(r.uebung))) return { farbe: 'gruen', volley };
+    if (datum < START || datum > heute) return { farbe: 'leer', volley };
+    const krafttag = uebungen.some((u) => KRAFT_TAGE.indexOf(u.tag) === wochentag(datum)) && !FREIE_TAGE.includes(datum);
+    if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
+    return { farbe: volley === 'Spiel' ? 'blau' : 'grau', volley };
+  }
+
+  function koerpergewichtAm(rows, datum) {
+    const l = rows.filter((r) => r.uebung === 'Körpergewicht').sort((a, b) => (a.datum < b.datum ? -1 : 1));
+    const davor = l.filter((r) => r.datum <= datum);
+    const r = davor.length ? davor[davor.length - 1] : l[0];
+    return r ? r.gewicht : null;
+  }
+
+  /** Ein Wert pro Einheit für die Kurve: geschätztes Maximalgewicht (Epley: Gewicht × (1 + Wdh./30)) des besten Satzes.
+      Unterstützte Übungen: Körpergewicht + Gewicht (Unterstützung ist negativ). Ohne Gewicht zählen die Wiederholungen.
+      -> [{ datum, wert }] */
+  function trainingswerte(rows, cfg) {
+    return verlaufFuer(rows, cfg.name).map((v) => {
+      const kg = cfg.unterstuetzt ? koerpergewichtAm(rows, v.datum) : 0;
+      const werte = v.saetze.filter((s) => s.reps > 0).map((s) => {
+        const last = cfg.unterstuetzt ? (kg === null ? null : kg + s.gewicht) : s.gewicht;
+        if (last === null) return null;
+        return last > 0 ? last * (1 + s.reps / 30) : s.reps;
+      }).filter((w) => w !== null);
+      return werte.length ? { datum: v.datum, wert: Math.round(Math.max(...werte) * 10) / 10 } : null;
+    }).filter(Boolean);
+  }
+
+  /** Einfache Messwerte (Körpergewicht, Taille, ...): ein Punkt pro Tag */
+  function messwerte(rows, name) {
+    return rows.filter((r) => r.uebung === name).sort((a, b) => (a.datum < b.datum ? -1 : 1)).map((r) => ({ datum: r.datum, wert: r.gewicht }));
+  }
+
   // ---------- CSV (gleiches Format wie log.csv) ----------
   const KOPF = 'Datum,Übung,Satz,Gewicht,Wiederholungen,RPE,Notiz';
   const csvFeld = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
@@ -364,5 +425,6 @@
     START, FESTE_WOCHEN, DOPPELSPIELWOCHEN, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
+    VOLLEYBALL_ARTEN, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
   };
 });

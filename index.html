@@ -70,7 +70,32 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--karte); border-top: 1px solid var(--linie);
   display: flex; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .nav button { flex: 1; min-height: 58px; border: 0; background: none; color: var(--leise); font-size: 12px; }
-.nav button b { display: block; font-size: 20px; line-height: 1.2; }
+.nav button b { display: block; line-height: 1; }
+.nav svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+.kal.kopf { text-align: center; color: var(--leise); font-size: 12px; margin-bottom: 0; }
+.tag { position: relative; aspect-ratio: 1; min-height: 38px; border-radius: 9px; border: 1px solid transparent; font: inherit; font-size: 14px; padding: 0;
+  background: var(--grau-bg); color: var(--text); }
+.tag.leer { background: transparent; border-color: var(--linie); color: var(--leise); }
+.tag.gruen { background: var(--gruen-bg); color: var(--gruen); font-weight: 700; }
+.tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
+.tag.blau { background: var(--blau-bg); color: var(--akzent); font-weight: 700; }
+.tag.offen { background: transparent; border-color: var(--gelb); color: var(--gelb); }
+.tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }
+.punkt { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--akzent); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--leise); }
+.legende span { display: inline-flex; align-items: center; gap: 4px; }
+.legende .punkt { position: static; }
+.kasten { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--akzent); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
+.listenzeile { display: flex; justify-content: space-between; width: 100%; min-height: 44px; align-items: center; padding: 0 2px; background: none; border: 0;
+  border-bottom: 1px solid var(--linie); color: var(--text); font: inherit; text-align: left; }
+.diagramm { width: 100%; height: auto; margin: 8px 0; }
+.diagramm .achse { stroke: var(--linie); stroke-width: 1; }
+.diagramm .beschr { fill: var(--leise); font-size: 10px; }
+.diagramm .kurve { fill: none; stroke: var(--akzent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.diagramm .punktkurve { fill: var(--akzent); }
+.warm { margin: 10px 0; }
 .nav button.aktiv { color: var(--akzent); font-weight: 700; }
 .zahlen { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .zahl { background: var(--bg); border-radius: 12px; padding: 10px; }
@@ -88,6 +113,7 @@ td, th { padding: 6px 4px; border-bottom: 1px solid var(--linie); text-align: le
 <nav class="nav" id="nav"></nav>
 <script src="daten.js"></script>
 <script src="logik.js"></script>
+<script src="warmup.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
