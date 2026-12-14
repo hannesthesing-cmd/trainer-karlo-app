@@ -33,3 +33,38 @@ window.WARMUP_PHASEN = [
     ],
   },
 ];
+
+/* Warm-up für Fußball (Training / Spieltag), ca. 14 Minuten. Dosierungen sind Richtwerte,
+   Tiefe und Tempo nur so weit, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen. */
+window.WARMUP_FUSSBALL = [
+  {
+    name: 'Aufwärmen', minuten: 3,
+    uebungen: [
+      { name: 'Locker laufen', dosis: '2 Min.', hinweis: 'Ruhiges Tempo, du kannst dich noch unterhalten. Der Puls steigt langsam.' },
+      { name: 'Skippings und Anfersen', dosis: '2 × 15 Sek.', hinweis: 'Kurze, schnelle Schritte auf dem Vorfuß, Oberkörper aufrecht. Leicht und locker, nicht aus der Kraft.' },
+    ],
+  },
+  {
+    name: 'Mobilisieren', minuten: 4,
+    uebungen: [
+      { name: 'Beinpendeln', dosis: '2 × 10 pro Seite, vor/zurück und seitlich', hinweis: 'An einer Wand abstützen, das Bein locker schwingen lassen. Schwung langsam steigern.' },
+      { name: 'Ausfallschritt mit Drehung', dosis: '2 × 6 pro Seite', hinweis: 'Großer Schritt nach vorn, Oberkörper zur Seite des vorderen Beins drehen. Das Becken bleibt gerade.' },
+      { name: 'Seitlicher Ausfallschritt', dosis: '2 × 6 pro Seite', hinweis: 'Weiter Schritt zur Seite, das Standbein bleibt gestreckt, das Knie folgt den Zehen. Nur so tief, wie es schmerzfrei geht.' },
+    ],
+  },
+  {
+    name: 'Aktivieren', minuten: 4,
+    uebungen: [
+      { name: 'Einbeinige Hüftbrücke', dosis: '2 × 8 pro Seite', hinweis: 'Becken hochdrücken, bis Schulter, Hüfte und Knie eine Linie bilden. Gesäß anspannen, nicht ins Hohlkreuz gehen.' },
+      { name: 'Mini-Band-Seitschritte', dosis: '2 × 10 pro Seite', hinweis: 'Band über den Knien, leicht in die Hocke, Knie bleiben über den Füßen. Kleine, kontrollierte Schritte.' },
+      { name: 'Wadenheben', dosis: '2 × 12', hinweis: 'Langsam hoch, kurz oben halten, langsam ab. Beidbeinig, später einbeinig.' },
+    ],
+  },
+  {
+    name: 'Schnelligkeit', minuten: 3,
+    uebungen: [
+      { name: 'Steigerungsläufe', dosis: '3 × 20 m', hinweis: 'Von locker bis ca. 80 % steigern, locker auslaufen. Keine Maximalsprints, bevor der Körper warm ist.' },
+      { name: 'Richtungswechsel', dosis: '2 × 4 Wechsel pro Seite', hinweis: 'Kurz abbremsen, Knie über dem Fuß, Oberkörper leicht vor. Kontrolliert landen, kein Wegknicken nach innen.' },
+    ],
+  },
+];

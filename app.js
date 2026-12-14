@@ -14,6 +14,10 @@
   // Schlichte Linien-Symbole (24 × 24), Farbe kommt vom Reiter
   const ICONS = {
     training: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+    fussball: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.500 2.500-1.300 4H9.800l-1.300-4zM12 3v5M15.500 10.500l5-1.500M14.200 14.500l3 4M9.800 14.500l-3 4M8.500 10.500l-5-1.500"/>',
+    laufen: '<circle cx="14.500" cy="4.500" r="1.800"/><path d="M12 8l-3 3 3 2.500V19M12 8l3.500 2 2.500-1M9 11l-3.500 4M12 13.500l3.500 2 1.500 4.500"/>',
+    radfahren: '<circle cx="6" cy="16" r="3.500"/><circle cx="18" cy="16" r="3.500"/><path d="M6 16l4-7h5l3 7M10 9l3.500 7M8.500 6.500H11"/>',
+    sport: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/>',
     einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     volleyball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c2 3 2.5 6.5 0 9-2.5 2.5-6.5 3-9 2M12 12c3.5-1 6.5 0 9 3M12 12c-1 4-3 6.5-6 8"/>',
     verlauf: '<path d="M3 20h18M4 16l5-5 4 3 7-8"/>',
@@ -48,8 +52,8 @@
   const kraftWT = () => L.kraftTageIdx();
   const spiele = () => (L.einstellungen().module.volleyball && L.einstellungen().beispiel ? SPIELPLAN_FEST : []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
-  const ersterReiter = () => (L.einstellungen().module.kraft ? 'training' : L.einstellungen().module.volleyball ? 'volleyball' : 'verlauf');
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
+  const ersterReiter = () => L.reiterIds()[0];
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, mArt: 'Training', sport: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -190,10 +194,10 @@
   }
 
   // Spielplan (fest) plus selbst eingetragene Spiele (Reiter Volleyball), ein Eintrag pro Spiel
-  function alleSpiele() {
-    const SPIELE = spiele();
+  function alleSpiele(id) {
+    const SPIELE = id === 'volleyball' ? spiele() : [];   // fester Spielplan gibt es nur für Volleyball (Beispiel)
     const fest = new Set(SPIELE.map((x) => x.datum));
-    const eigene = S.rows.filter((r) => r.uebung === L.VOLLEYBALL_ARTEN.Spiel && !fest.has(r.datum))
+    const eigene = S.rows.filter((r) => r.uebung === L.SPORTARTEN[id].arten.Spiel && !fest.has(r.datum))
       .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
     return SPIELE.concat(eigene).sort((a, b) => (a.datum < b.datum ? -1 : 1));
   }
@@ -220,6 +224,8 @@
 
     if (typ === 'deload') wurzel.append(el('div', { class: 'banner gelb' }, 'Deload: Gewichte halten, ca. 40 % weniger Sätze.'));
     if (typ === 'spielwoche') wurzel.append(el('div', { class: 'banner gelb' }, 'Spielwoche: Mittwoch Beine leicht (Gewicht halten, weniger Sätze).'));
+    const beinHinweis = L.ausdauerVorBeintag(S.rows, ui.datum);
+    if (beinHinweis) wurzel.append(el('div', { class: 'banner gelb' }, beinHinweis));
     if (!kraftWT().length) return wurzel;
     if (typ === 'einstieg') wurzel.append(el('div', { class: 'banner blau' }, 'Einstieg: Wähle Gewichte, mit denen du sauber arbeitest (2–3 Wdh. in Reserve).'));
 
@@ -234,50 +240,54 @@
     return wurzel;
   }
 
-  // ---------- Volleyball ----------
+  // ---------- Mannschaftssport (Volleyball, Fußball) ----------
   const PRAEVENTION = ['Drop-Landings', 'Außenrotation Kabel', 'Reverse Fly', 'Einbeiniges Wadenheben'];
-  const VOLLEY_NAMEN = Object.values(L.VOLLEYBALL_ARTEN);
+  const WARMUPS = { volleyball: () => window.WARMUP_PHASEN || [], fussball: () => window.WARMUP_FUSSBALL || [] };
 
-  function volleyballAnsicht() {
-    const wurzel = el('div', {}, el('h1', {}, 'Volleyball'));
+  function mannschaftAnsicht(id) {
+    const sp = L.SPORTARTEN[id];
+    const namen = Object.values(sp.arten);
+    const wurzel = el('div', {}, el('h1', {}, sp.name));
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
-    ui.volleyDatum = ui.volleyDatum || heute;
+    ui.mDatum = ui.mDatum || heute;
+    ui.mArt = ui.mArt || 'Training';
 
-    const kommend = alleSpiele().filter((x) => x.datum >= heute).slice(0, 5);
+    const kommend = alleSpiele(id).filter((x) => x.datum >= heute).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
-      el('div', { class: 'leise' }, 'Training: ' + L.einstellungen().volleyTage.join(', ') + '.'),
+      el('div', { class: 'leise' }, 'Training: ' + L.einstellungen()[sp.tage].join(', ') + '.'),
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
-        : el('div', { class: 'leise' }, 'Keine weiteren Spiele im Spielplan.')));
+        : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine Spiele eingetragen. Trage unten deine Spiele ein.')));
 
-    const datum = el('input', { type: 'date', value: ui.volleyDatum, onchange: () => { ui.volleyDatum = datum.value || heute; } });
-    const eintraege = S.rows.filter((r) => VOLLEY_NAMEN.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
+    const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || heute; } });
+    const eintraege = S.rows.filter((r) => namen.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spiel oder Training hinzufügen'),
       el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
-      el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(L.VOLLEYBALL_ARTEN).map((a) =>
-        el('button', { class: 'knopf' + (ui.volleyArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.volleyArt = a; render(); } }, a))),
+      el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
+        el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
+      id === 'volleyball' ? null : [el('label', {}, 'Gegner (optional)'), (ui.mGegner = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel' }))],
       el('button', { class: 'knopf voll', onclick: () => {
         const d = datum.value || heute;
-        S.rows = S.rows.filter((r) => !(r.datum === d && VOLLEY_NAMEN.includes(r.uebung)))
-          .concat({ datum: d, uebung: L.VOLLEYBALL_ARTEN[ui.volleyArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: '' });
-        speichern(); ui.meldung = 'Gespeichert: ' + ui.volleyArt + ' am ' + datumKurz(d); render();
+        S.rows = S.rows.filter((r) => !(r.datum === d && namen.includes(r.uebung)))
+          .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: ui.mArt === 'Spiel' && ui.mGegner ? ui.mGegner.value.trim() : '' });
+        speichern(); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
       } }, 'Speichern'),
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
-        el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace('Volleyball-', '')),
+        el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', '')),
         el('td', { style: 'text-align:right' }, el('button', { class: 'text', 'aria-label': 'Eintrag entfernen', onclick: () => {
           S.rows = S.rows.filter((x) => x !== r); speichern(); render();
         } }, 'Entfernen'))))) : null));
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Warm-up (ca. 14 Min.)'),
-      el('div', { class: 'leise' }, 'Vor Training und Spiel. Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt.')));
-    (window.WARMUP_PHASEN || []).forEach((ph) => {
+      el('div', { class: 'leise' }, 'Vor Training und Spiel. Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen.')));
+    (WARMUPS[id] ? WARMUPS[id]() : []).forEach((ph) => {
       wurzel.append(el('div', { class: 'karte' },
         el('div', { class: 'zeile spreizen' }, el('h2', {}, ph.name), el('span', { class: 'badge' }, 'ca. ' + ph.minuten + ' Min.')),
         ph.uebungen.map((u) => el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, u.name), el('span', { class: 'leise' }, u.dosis)),
           el('div', { class: 'leise' }, u.hinweis)))));
     });
 
-    const kraeft = PRAEVENTION.map((n) => UEB.find((u) => u.name === n)).filter(Boolean);
+    const kraeft = id === 'volleyball' ? PRAEVENTION.map((n) => UEB.find((u) => u.name === n)).filter(Boolean) : [];
     if (kraeft.length) {
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Kräftigung für Volleyball'),
         el('div', { class: 'leise' }, 'Gehört zur Prävention am Donnerstag und wird im Reiter Training eingetragen.'),
@@ -285,6 +295,73 @@
     }
     return wurzel;
   }
+
+  // ---------- Ausdauer (Laufen, Radfahren) ----------
+  function ausdauerAnsicht(id) {
+    const sp = L.SPORTARTEN[id];
+    const wurzel = el('div', {}, el('h1', {}, sp.name));
+    if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
+    const e = L.einstellungen();
+    const hinweis = L.ausdauerVorBeintag(S.rows, L.addTage(heute, 1));
+    if (hinweis) wurzel.append(el('div', { class: 'banner gelb' }, 'Morgen ist Beintag. ' + hinweis));
+
+    const datum = el('input', { type: 'date', value: heute });
+    const minuten = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Minuten' });
+    const km = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'km' });
+    const rpe = el('select', { 'aria-label': 'RPE' }, el('option', { value: '' }, 'RPE (optional)'), [3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
+    const notiz = el('textarea', { rows: 2, placeholder: 'Notiz (z. B. Strecke, Wetter, Knie ok)' });
+    const vorschau = el('div', { class: 'leise' }, 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.');
+    const aktual = () => { const m = zahl(minuten.value); const k = zahl(km.value); vorschau.textContent = m && k ? 'Pace: ' + L.paceText(id, k, m) : 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.'; };
+    minuten.addEventListener('input', aktual); km.addEventListener('input', aktual);
+    const fehler = el('div', { class: 'banner rot', hidden: true });
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einheit eintragen'),
+      e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
+      el('label', {}, 'Datum'), datum,
+      el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
+      el('label', {}, 'Anstrengung'), rpe, vorschau, el('label', {}, 'Notiz'), notiz, fehler,
+      el('button', { class: 'knopf voll', onclick: () => {
+        const m = zahl(minuten.value); const k = zahl(km.value);
+        if (!m || m <= 0 || !k || k <= 0 || !datum.value) { fehler.hidden = false; fehler.textContent = 'Bitte Dauer in Minuten und Strecke in km angeben (beides größer als 0).'; return; }
+        const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
+        S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
+        speichern(); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
+      } }, 'Speichern')));
+
+    const mo = L.montag(heute); const vor = L.addTage(mo, -7);
+    const w1 = L.wochenUmfang(S.rows, id, mo); const w0 = L.wochenUmfang(S.rows, id, vor);
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Wochenumfang'),
+      el('div', { class: 'zahlen' },
+        el('div', { class: 'zahl' }, el('b', {}, fmt(w1.km) + ' km'), 'Diese Woche · ' + w1.min + ' Min. · ' + w1.n + (w1.n === 1 ? ' Einheit' : ' Einheiten')),
+        el('div', { class: 'zahl' }, el('b', {}, fmt(w0.km) + ' km'), 'Letzte Woche · ' + w0.min + ' Min. · ' + w0.n + (w0.n === 1 ? ' Einheit' : ' Einheiten')))));
+
+    const alle = L.ausdauerEinheiten(S.rows, id);
+    if (alle.length) {
+      const punkte = alle.filter((x) => x.kmh !== null).map((x) => ({ datum: x.datum, wert: Math.round(x.kmh * 10) / 10 }));
+      if (punkte.length) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Tempo (km/h)'),
+        el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'),
+        alle.slice(-8).reverse().map((x) => el('div', { style: 'margin:8px 0' },
+          el('div', { class: 'zeile spreizen' }, el('b', {}, datumKurz(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.'),
+            el('button', { class: 'text', 'aria-label': 'Einheit entfernen', onclick: () => {
+              S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); render();
+            } }, 'Entfernen')),
+          el('div', { class: 'leise' }, L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
+    } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
+    return wurzel;
+  }
+
+  // ---------- Sammel-Reiter „Sport“ (ab 4 aktiven Sportarten) ----------
+  function sportAnsicht() {
+    const e = L.einstellungen();
+    const ids = L.SPORT_IDS.filter((id) => e.module[id]);
+    if (!ids.includes(ui.sport)) ui.sport = ids[0];
+    const wurzel = el('div', {}, el('div', { class: 'chips' }, ids.map((id) => el('button', {
+      class: 'chip' + (id === ui.sport ? ' aktiv' : ''), onclick: () => { ui.sport = id; ui.meldung = ''; render(); window.scrollTo(0, 0); },
+    }, L.SPORTARTEN[id].name))));
+    wurzel.append(sportInhalt(ui.sport));
+    return wurzel;
+  }
+  const sportInhalt = (id) => (L.SPORTARTEN[id].typ === 'mannschaft' ? mannschaftAnsicht(id) : ausdauerAnsicht(id));
 
   // ---------- Verlauf & Sicherung ----------
   function messwertBereich(rerender) {
@@ -373,8 +450,9 @@
         class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
         'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
         onclick: () => {
-          const m = L.einstellungen().module;
-          if (kraftWT().includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else if (m.volleyball) ui.tab = 'volleyball'; else return;
+          const ids = L.reiterIds();
+          const sportTab = ids.includes('sport') ? 'sport' : ids.find((i) => L.SPORTARTEN[i]);
+          if (kraftWT().includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else if (sportTab) ui.tab = sportTab; else return;
           render(); window.scrollTo(0, 0);
         },
       }, String(Number(d.slice(8)))));
@@ -392,8 +470,9 @@
       el('div', { class: 'kal kopf' }, TAGE.map((t) => el('div', {}, t))),
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
-        el('span', {}, el('i', { class: 'kasten gruen' }), 'Kraft trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'ausgelassen'),
-        L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Volleyball-Training')] : null,
+        el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
+        L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
+        L.ausdauerTageIdx().length ? el('span', {}, el('i', { class: 'kasten ausdauer' }), 'Laufen/Rad geplant') : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
@@ -582,7 +661,8 @@
 
     if (offen) { wurzel.append(form); return wurzel; }
 
-    const e = L.ernaehrung(person, ziel);
+    const zuschlag = L.ausdauerZuschlag(S.rows, heute, gewicht);
+    const e = L.ernaehrung(person, ziel, zuschlag);
     if (heute < L.addTage(L.einstellungen().start, 28) && ziel !== 'erhalt') {
       wurzel.append(el('div', { class: 'banner blau' }, 'Empfehlung: Iss die ersten 4 Wochen auf Erhalt und miss Gewicht und Taille. Danach entscheiden wir, ob ein Defizit überhaupt nötig ist.'));
     }
@@ -593,6 +673,7 @@
         el('div', { class: 'zahl' }, el('b', {}, e.kh + ' g'), 'Kohlenhydrate'),
         el('div', { class: 'zahl' }, el('b', {}, e.fett + ' g'), 'Fett'),
         el('div', { class: 'zahl' }, el('b', {}, '≈ ' + e.ballaststoffe + ' g'), 'Ballaststoffe')),
+      zuschlag > 0 ? el('div', { class: 'leise', style: 'margin-top:8px' }, 'Enthält ca. ' + zuschlag + ' kcal Zuschlag für Laufen und Radfahren der letzten 7 Tage (grobe Schätzung).') : null,
       el('div', { class: 'leise', style: 'margin-top:8px' }, 'Wasser: ca. ' + fmt(e.wasserL) + ' Liter pro Tag. Erhaltsbedarf geschätzt: ' + e.erhalt + ' kcal (Grundumsatz ' + e.grundumsatz + ').')));
 
     const trend = L.kalorienAnpassung(wochenMitAnzahl(), ziel);
@@ -630,28 +711,34 @@
     const e = L.einstellungen();
     const aendern = (neu) => { S.einstellungen = L.einstellungenBereinigen({ ...e, ...neu }); L.setzeEinstellungen(S.einstellungen); speichern(); ui.datum = naechsterKrafttag(ui.datum); render(); };
     const schalter = (text, an, onchange) => el('label', { class: 'schalter' }, el('input', { type: 'checkbox', checked: an, onchange: (ev) => onchange(ev.target.checked) }), text);
-    const tagWahl = (aktiv, onwahl) => el('div', { class: 'chips' }, TAGE.map((t) => el('button', {
+    const tagWahl = (aktiv, onwahl, leerOk) => el('div', { class: 'chips' }, TAGE.map((t) => el('button', {
       class: 'chip' + (aktiv.includes(t) ? ' aktiv' : ''), 'aria-pressed': aktiv.includes(t) ? 'true' : 'false',
-      onclick: () => { const neu = aktiv.includes(t) ? aktiv.filter((x) => x !== t) : aktiv.concat(t); if (neu.length) onwahl(neu); },
+      onclick: () => { const neu = aktiv.includes(t) ? aktiv.filter((x) => x !== t) : aktiv.concat(t); if (neu.length || leerOk) onwahl(neu); },
     }, t)));
 
+    const ARTEN = [['kraft', 'Krafttraining']].concat(L.SPORT_IDS.map((id) => [id, L.SPORTARTEN[id].name]));
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Sportarten'),
-      schalter('Krafttraining', e.module.kraft, (v) => aendern({ module: { ...e.module, kraft: v } })),
-      schalter('Volleyball', e.module.volleyball, (v) => aendern({ module: { ...e.module, volleyball: v } })),
-      el('div', { class: 'leise' }, 'Aus bedeutet: der Reiter verschwindet und der Kalender zeigt es nicht mehr. Deine Einträge bleiben erhalten.')));
+      ARTEN.map(([k, name]) => schalter(name, e.module[k], (v) => aendern({ module: { ...e.module, [k]: v } }))),
+      el('div', { class: 'leise' }, 'Aus bedeutet: die Sportart verschwindet aus der Leiste und dem Kalender. Deine Einträge bleiben erhalten. Bis zu 3 Sportarten (Kraft zählt mit) haben einen eigenen Reiter, ab 4 gibt es den Sammel-Reiter „Sport“.')));
 
     if (e.module.kraft) {
       const planTage = TAGE.filter((t) => UEB.some((u) => u.tag === t));
       const fehlt = planTage.filter((t) => !e.kraftTage.includes(t));
+      const beinWahl = el('select', { onchange: () => aendern({ beinTag: beinWahl.value }) },
+        el('option', { value: '', selected: e.beinTag === '' }, 'keinen'), TAGE.map((t) => el('option', { value: t, selected: t === e.beinTag }, t)));
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Krafttage'), tagWahl(e.kraftTage, (neu) => aendern({ kraftTage: neu })),
         el('div', { class: 'leise' }, 'Dein Plan hat Übungen für: ' + (planTage.join(', ') || 'keinen Tag') + '.'),
         fehlt.length ? el('div', { class: 'banner gelb' }, 'Für ' + fehlt.join(', ') + ' hat dein Plan Übungen, aber der Tag ist hier nicht gewählt. Diese Übungen werden nicht angezeigt. Wähle den Tag oder ändere den Plan im Reiter Verlauf.') : null,
-        e.kraftTage.filter((t) => !planTage.includes(t)).length ? el('div', { class: 'leise' }, 'Ohne Übungen im Plan: ' + e.kraftTage.filter((t) => !planTage.includes(t)).join(', ') + '. Importiere einen Plan, der diese Tage nutzt (Reiter Verlauf).') : null));
+        e.kraftTage.filter((t) => !planTage.includes(t)).length ? el('div', { class: 'leise' }, 'Ohne Übungen im Plan: ' + e.kraftTage.filter((t) => !planTage.includes(t)).join(', ') + '. Importiere einen Plan, der diese Tage nutzt (Reiter Verlauf).') : null,
+        el('label', {}, 'Schwerer Beintag (davor warnt die App bei harter Ausdauer-Einheit)'), beinWahl));
     }
-    if (e.module.volleyball) {
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball-Training'), tagWahl(e.volleyTage, (neu) => aendern({ volleyTage: neu })),
-        el('div', { class: 'leise' }, 'An diesen Tagen zeigt der Kalender Volleyball-Training. Spiele trägst du im Reiter Volleyball ein.')));
-    }
+    L.SPORT_IDS.filter((id) => e.module[id]).forEach((id) => {
+      const sp = L.SPORTARTEN[id]; const mann = sp.typ === 'mannschaft';
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, mann ? sp.name + '-Training' : sp.name + ' (geplante Tage)'),
+        tagWahl(e[sp.tage], (neu) => aendern({ [sp.tage]: neu }), !mann),
+        el('div', { class: 'leise' }, mann ? 'An diesen Tagen zeigt der Kalender Training. Spiele trägst du im Reiter ein.'
+          : 'Optional. Geplante Tage erscheinen im Kalender, und vor dem Beintag gibt es einen Hinweis. Einheiten trägst du im Reiter ein.')));
+    });
 
     const start = el('input', { type: 'date', value: e.start, onchange: () => { if (start.value) aendern({ start: start.value }); } });
     const takt = el('select', { onchange: () => aendern({ deloadAlle: Number(takt.value) }) },
@@ -671,10 +758,13 @@
   // ---------- Rahmen ----------
   // Reiter richten sich nach den Einstellungen; der Einstellungen-Reiter ist immer da
   function reiter() {
-    const m = L.einstellungen().module;
-    return [m.kraft ? ['training', 'training', 'Training', trainingAnsicht] : null, m.volleyball ? ['volleyball', 'volleyball', 'Volleyball', volleyballAnsicht] : null,
-      ['verlauf', 'verlauf', 'Verlauf', verlaufAnsicht], ['ernaehrung', 'ernaehrung', 'Ernährung', ernaehrungAnsicht],
-      ['einstellungen', 'einstellungen', 'Einstell.', einstellungenAnsicht]].filter(Boolean);
+    const AUSWAHL = {
+      training: ['training', 'Training', trainingAnsicht], sport: ['sport', 'Sport', sportAnsicht],
+      verlauf: ['verlauf', 'Verlauf', verlaufAnsicht], ernaehrung: ['ernaehrung', 'Ernährung', ernaehrungAnsicht],
+      einstellungen: ['einstellungen', 'Einstell.', einstellungenAnsicht],
+    };
+    L.SPORT_IDS.forEach((id) => { AUSWAHL[id] = [id, L.SPORTARTEN[id].name, () => sportInhalt(id)]; });
+    return L.reiterIds().map((id) => [id, AUSWAHL[id][0], AUSWAHL[id][1], AUSWAHL[id][2]]);
   }
   function render() {
     const TABS = reiter();

@@ -33,9 +33,25 @@
     '2027-01-11': 'spielwoche', // Beintraining bewusst leicht
   };
 
-  /** beispiel = true: Hannes' Beispiel (feste Wochen, Spielwoche, freier 24.12., Mittwoch = schwerer Beintag) */
+  /* Sportarten. mannschaft = Training + Spiele (Volleyball, Fußball), ausdauer = einzelne Einheiten mit Dauer, Strecke, RPE.
+     Zeilen im Log: Mannschaft '<Name>-Training' / '<Name>-Spiel'; Ausdauer 'Laufen' / 'Radfahren'
+     mit Strecke in km im Feld Gewicht und Minuten im Feld Wiederholungen. */
+  const SPORTARTEN = {
+    volleyball: { name: 'Volleyball', typ: 'mannschaft', arten: { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' }, tage: 'volleyTage' },
+    fussball: { name: 'Fußball', typ: 'mannschaft', arten: { Training: 'Fußball-Training', Spiel: 'Fußball-Spiel' }, tage: 'fussballTage' },
+    laufen: { name: 'Laufen', typ: 'ausdauer', uebung: 'Laufen', tage: 'laufTage' },
+    radfahren: { name: 'Radfahren', typ: 'ausdauer', uebung: 'Radfahren', tage: 'radTage' },
+  };
+  const SPORT_IDS = Object.keys(SPORTARTEN);
+  const SAMMEL_AB = 4; // ab so vielen aktiven Sportarten (Kraft zählt mit) gibt es einen Sammel-Reiter „Sport“
+
+  /** beispiel = true: Hannes' Beispiel (feste Wochen, Spielwoche, freier 24.12., Spielplan). beinTag = schwerer Beintag ('' = keiner). */
   function standardEinstellungen() {
-    return { module: { kraft: true, volleyball: true }, kraftTage: ['Mo', 'Mi', 'Do'], volleyTage: ['Di', 'Fr'], start: START, deloadAlle: 4, beispiel: true };
+    return {
+      module: { kraft: true, volleyball: true, fussball: false, laufen: false, radfahren: false },
+      kraftTage: ['Mo', 'Mi', 'Do'], volleyTage: ['Di', 'Fr'], fussballTage: ['Di', 'Do'], laufTage: ['Sa'], radTage: ['So'],
+      beinTag: 'Mi', start: START, deloadAlle: 4, beispiel: true,
+    };
   }
   let E = standardEinstellungen();
 
@@ -50,10 +66,18 @@
     const d = standardEinstellungen();
     const x = e && typeof e === 'object' ? e : {};
     const m = x.module && typeof x.module === 'object' ? x.module : {};
+    const module = {};
+    Object.keys(d.module).forEach((k) => { module[k] = typeof m[k] === 'boolean' ? m[k] : d.module[k]; });
+    // Ausdauer-Tage dürfen leer sein (dann gibt es keine geplanten Tage)
+    const optional = (v, std) => (Array.isArray(v) ? WOCHENTAGE.filter((t) => v.includes(t)) : std);
     return {
-      module: { kraft: typeof m.kraft === 'boolean' ? m.kraft : d.module.kraft, volleyball: typeof m.volleyball === 'boolean' ? m.volleyball : d.module.volleyball },
+      module,
       kraftTage: tageListe(x.kraftTage, d.kraftTage),
       volleyTage: tageListe(x.volleyTage, d.volleyTage),
+      fussballTage: tageListe(x.fussballTage, d.fussballTage),
+      laufTage: optional(x.laufTage, d.laufTage),
+      radTage: optional(x.radTage, d.radTage),
+      beinTag: x.beinTag === '' || WOCHENTAGE.includes(x.beinTag) ? x.beinTag : d.beinTag,
       start: istDatum(x.start) ? montag(x.start) : d.start,
       deloadAlle: Number.isInteger(x.deloadAlle) && x.deloadAlle >= 3 && x.deloadAlle <= 8 ? x.deloadAlle : d.deloadAlle,
       beispiel: typeof x.beispiel === 'boolean' ? x.beispiel : d.beispiel,
@@ -64,6 +88,21 @@
   const tagIndex = (liste) => liste.map((t) => WOCHENTAGE.indexOf(t));
   const kraftTageIdx = () => (E.module.kraft ? tagIndex(E.kraftTage) : []);
   const volleyTageIdx = () => (E.module.volleyball ? tagIndex(E.volleyTage) : []);
+  /** Trainingstage aller aktiven Mannschaftssportarten (Wochentag-Nummern, Mo = 0) */
+  const mannschaftTageIdx = () => [...new Set(SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'mannschaft' && E.module[id]).flatMap((id) => tagIndex(E[SPORTARTEN[id].tage])))];
+  /** Geplante Ausdauer-Tage (Laufen, Radfahren) */
+  const ausdauerTageIdx = () => [...new Set(SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'ausdauer' && E.module[id]).flatMap((id) => tagIndex(E[SPORTARTEN[id].tage])))];
+
+  /** Welche Reiter gibt es? Bis zu 3 Sportarten (Kraft zählt mit) einzeln, ab 4 ein Sammel-Reiter „sport“ für alles außer Kraft. */
+  function reiterIds(e) {
+    const x = e ? einstellungenBereinigen(e) : E;
+    const sport = SPORT_IDS.filter((id) => x.module[id]);
+    const anzahl = (x.module.kraft ? 1 : 0) + sport.length;
+    const ids = [];
+    if (x.module.kraft) ids.push('training');
+    if (anzahl >= SAMMEL_AB) { if (sport.length) ids.push('sport'); } else ids.push(...sport);
+    return ids.concat(['verlauf', 'ernaehrung', 'einstellungen']);
+  }
 
   // ---------- Kalender (Aufbauwochen, dann Deload) ----------
   function wochenplan(bisMontag) {
@@ -294,18 +333,21 @@
       offen = Krafttag heute noch nicht trainiert, leer = Zukunft oder vor Planstart */
   function tagesstatus(rows, uebungen, datum, heute, spiele) {
     const tagRows = rows.filter((r) => r.datum === datum);
-    const volley = tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Spiel) ? 'Spiel'
-      : tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Training) ? 'Training' : null;
+    const aktiv = SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'mannschaft' && E.module[id]).map((id) => SPORTARTEN[id].arten);
+    const volley = tagRows.some((r) => aktiv.some((a) => a.Spiel === r.uebung)) ? 'Spiel'
+      : tagRows.some((r) => aktiv.some((a) => a.Training === r.uebung)) ? 'Training' : null;
     const namen = new Set(uebungen.map((u) => u.name));
-    if (tagRows.some((r) => namen.has(r.uebung))) return { farbe: 'gruen', volley };
+    const ausdauer = new Set(SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'ausdauer' && E.module[id]).map((id) => SPORTARTEN[id].uebung));
+    if (tagRows.some((r) => namen.has(r.uebung) || ausdauer.has(r.uebung))) return { farbe: 'gruen', volley };
     if (datum < E.start) return { farbe: 'leer', volley };
     const spiel = volley === 'Spiel' || (E.module.volleyball && (spiele || []).some((s) => s.datum === datum));
-    const training = volley === 'Training' || volleyTageIdx().includes(wochentag(datum));
-    if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : 'leer'), volley };
+    const training = volley === 'Training' || mannschaftTageIdx().includes(wochentag(datum));
+    const geplant = ausdauerTageIdx().includes(wochentag(datum));
+    if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'leer')), volley };
     const krafttag = kraftTageIdx().includes(wochentag(datum)) && uebungen.some((u) => WOCHENTAGE.indexOf(u.tag) === wochentag(datum)) &&
       !(E.beispiel && FREIE_TAGE.includes(datum));
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
-    return { farbe: spiel ? 'blau' : (training ? 'training' : 'grau'), volley };
+    return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'grau')), volley };
   }
 
   function koerpergewichtAm(rows, datum) {
@@ -333,6 +375,52 @@
   /** Einfache Messwerte (Körpergewicht, Taille, ...): ein Punkt pro Tag */
   function messwerte(rows, name) {
     return rows.filter((r) => r.uebung === name).sort((a, b) => (a.datum < b.datum ? -1 : 1)).map((r) => ({ datum: r.datum, wert: r.gewicht }));
+  }
+
+  // ---------- Ausdauer (Laufen, Radfahren) ----------
+  const tempoKmh = (km, min) => (km > 0 && min > 0 ? km / (min / 60) : null);
+  /** Pace als Text: Laufen „5:30 min/km · 10,9 km/h“, Radfahren „24,5 km/h“ */
+  function paceText(id, km, min) {
+    const kmh = tempoKmh(km, min);
+    if (kmh === null) return '–';
+    if (id === 'radfahren') return fmt(Math.round(kmh * 10) / 10) + ' km/h';
+    const sek = Math.round((min / km) * 60);
+    return Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0') + ' min/km · ' + fmt(Math.round(kmh * 10) / 10) + ' km/h';
+  }
+  /** Einheiten einer Ausdauer-Sportart, älteste zuerst: [{ datum, satz, km, min, rpe, notiz, kmh }] */
+  function ausdauerEinheiten(rows, id) {
+    return rows.filter((r) => r.uebung === SPORTARTEN[id].uebung).sort((a, b) => (a.datum + a.satz < b.datum + b.satz ? -1 : 1))
+      .map((r) => ({ datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: r.notiz, kmh: tempoKmh(r.gewicht, r.reps || 0) }));
+  }
+  /** Summe einer Kalenderwoche (Montag-Datum) */
+  function wochenUmfang(rows, id, montagDatum) {
+    const e = ausdauerEinheiten(rows, id).filter((x) => x.datum >= montagDatum && x.datum <= addTage(montagDatum, 6));
+    return { km: Math.round(e.reduce((a, x) => a + x.km, 0) * 10) / 10, min: e.reduce((a, x) => a + x.min, 0), n: e.length };
+  }
+  /** Eine harte Einheit: ab 60 Minuten oder RPE ab 8 */
+  const istHart = (x) => x.min >= 60 || (x.rpe !== null && x.rpe !== undefined && x.rpe >= 8);
+
+  /** Hinweis für den Beintag: gab oder gibt es am Vortag eine Ausdauer-Einheit? beinDatum = Datum des Beintags. -> Text | null */
+  function ausdauerVorBeintag(rows, beinDatum) {
+    if (!E.beinTag || wochentag(beinDatum) !== WOCHENTAGE.indexOf(E.beinTag)) return null;
+    const vortag = addTage(beinDatum, -1);
+    const ids = SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'ausdauer' && E.module[id]);
+    for (const id of ids) {
+      const hart = ausdauerEinheiten(rows, id).filter((x) => x.datum === vortag && istHart(x));
+      if (hart.length) return 'Am Vortag war ' + SPORTARTEN[id].name + ' hart (' + hart[0].min + ' Min.' + (hart[0].rpe ? ', RPE ' + fmt(hart[0].rpe) : '') + '). Heute Beintag: nicht steigern, Technik zuerst, bei schweren Beinen Last ca. 10 % senken.';
+    }
+    const geplant = ids.filter((id) => tagIndex(E[SPORTARTEN[id].tage]).includes(wochentag(vortag)));
+    if (geplant.length) return 'Am Vortag ist ' + geplant.map((id) => SPORTARTEN[id].name).join(' und ') + ' geplant. Halte es locker (RPE bis 6), damit die Beine für den Beintag frisch sind.';
+    return null;
+  }
+
+  /** Grober Zusatzbedarf pro Tag aus den letzten 7 Tagen (Laufen ≈ 1 kcal je kg und km, Radfahren ≈ 0,1 kcal je kg und Minute). Schätzwert. */
+  function ausdauerZuschlag(rows, heute, gewicht) {
+    if (!(gewicht > 0)) return 0;
+    const von = addTage(heute, -6);
+    const sum = (id, f) => (E.module[id] ? ausdauerEinheiten(rows, id).filter((x) => x.datum >= von && x.datum <= heute).reduce((a, x) => a + f(x), 0) : 0);
+    const woche = sum('laufen', (x) => x.km * gewicht * 1.0) + sum('radfahren', (x) => x.min * gewicht * 0.1);
+    return runden50(woche / 7);
   }
 
   // ---------- CSV (gleiches Format wie log.csv) ----------
@@ -409,11 +497,11 @@
   }
 
   /** p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen */
-  function ernaehrung(p, ziel) {
+  function ernaehrung(p, ziel, zuschlag) {
     if (!profilOk(p)) return null;
     const z = ZIELE[ziel] || ZIELE.erhalt;
     const erhalt = erhaltsbedarf(p);
-    const kcal = runden50(erhalt * z.faktor);
+    const kcal = runden50(erhalt * z.faktor + (zuschlag || 0));
     const protein = Math.round(p.gewicht * z.protein);
     const fett = Math.round(p.gewicht * 0.9);
     const kh = Math.max(0, Math.round((kcal - protein * 4 - fett * 9) / 4));
@@ -431,7 +519,7 @@
       return { name: m.name, zeit: m.zeit, protein: pr, kh: kk, fett: ff, kcal: Math.round(pr * 4 + kk * 4 + ff * 9), beispiel: m.beispiel };
     });
     return {
-      ziel: z.name, grundumsatz: Math.round(grundumsatz(p)), erhalt, kcal, protein, fett, kh,
+      ziel: z.name, grundumsatz: Math.round(grundumsatz(p)), erhalt, zuschlag: zuschlag || 0, kcal, protein, fett, kh,
       ballaststoffe: Math.round(kcal / 1000 * 14), wasserL: Math.round((p.gewicht * 0.035 + 0.5) * 2) / 2, mahlzeiten: verteilung,
     };
   }
@@ -462,7 +550,7 @@
 
   return {
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    START, FESTE_WOCHEN, WOCHENTAGE, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, ALTERNATIVEN, PRO_SEITE,
+    START, FESTE_WOCHEN, WOCHENTAGE, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
