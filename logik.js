@@ -149,6 +149,78 @@
     return { gewicht, saetze, wdh: zielText, status, hinweis: hinweis.trim() };
   }
 
+  // ---------- Trainingsplan als Datei (JSON) ----------
+  const PLAN_TAGE = ['Mo', 'Mi', 'Do'];
+  const istZahl = (x) => typeof x === 'number' && isFinite(x);
+  const istGanz = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+
+  /** Prüft einen eingefügten Plan (Text oder Array). -> { plan | null, fehler: [Text] }
+      Nichts wird übernommen, solange es Fehler gibt. */
+  function planPruefen(eingabe) {
+    let daten = eingabe;
+    if (typeof eingabe === 'string') {
+      const t = eingabe.trim().replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+      if (!t) return { plan: null, fehler: ['Es wurde nichts eingefügt.'] };
+      try { daten = JSON.parse(t); } catch (e) {
+        return { plan: null, fehler: ['Das ist kein gültiges JSON (' + e.message + '). Kopiere die komplette Antwort, von „[“ bis „]“.'] };
+      }
+    }
+    if (daten && !Array.isArray(daten) && Array.isArray(daten.uebungen)) daten = daten.uebungen;
+    if (!Array.isArray(daten) || !daten.length) return { plan: null, fehler: ['Der Plan muss eine Liste mit mindestens einer Übung sein: [ {…}, {…} ].'] };
+
+    const fehler = []; const plan = []; const namen = new Set();
+    daten.forEach((u, i) => {
+      const nr = 'Übung ' + (i + 1) + (u && typeof u.name === 'string' && u.name.trim() ? ' („' + u.name.trim() + '“)' : '');
+      const f = (text) => fehler.push(nr + ': ' + text);
+      if (!u || typeof u !== 'object' || Array.isArray(u)) { f('ist kein Eintrag mit Feldern.'); return; }
+      const name = typeof u.name === 'string' ? u.name.trim() : '';
+      if (!name) f('Name fehlt.');
+      else if (namen.has(name)) f('Name kommt doppelt vor.');
+      namen.add(name);
+      if (!PLAN_TAGE.includes(u.tag)) f('„tag“ muss Mo, Mi oder Do sein.');
+      if (!istGanz(u.saetze, 1, 10)) f('„saetze“ muss eine ganze Zahl von 1 bis 10 sein.');
+      if (!istGanz(u.wdh_min, 1, 50)) f('„wdh_min“ muss eine ganze Zahl von 1 bis 50 sein.');
+      if (!istGanz(u.wdh_max, 1, 50)) f('„wdh_max“ muss eine ganze Zahl von 1 bis 50 sein.');
+      if (istGanz(u.wdh_min, 1, 50) && istGanz(u.wdh_max, 1, 50) && u.wdh_min > u.wdh_max) f('„wdh_min“ darf nicht größer als „wdh_max“ sein.');
+      if (u.schritt_kg !== null && !(istZahl(u.schritt_kg) && u.schritt_kg > 0 && u.schritt_kg <= 20)) f('„schritt_kg“ muss null oder eine Zahl zwischen 0 und 20 sein.');
+      if (u.unterstuetzt !== undefined && typeof u.unterstuetzt !== 'boolean') f('„unterstuetzt“ muss true oder false sein.');
+      if (u.unterstuetzt === true && u.schritt_kg === null) f('Eine unterstützte Übung braucht einen „schritt_kg“.');
+      if (!fehler.some((x) => x.startsWith(nr + ':'))) {
+        const eintrag = { name, tag: u.tag, saetze: u.saetze, wdh_min: u.wdh_min, wdh_max: u.wdh_max, schritt_kg: u.schritt_kg };
+        if (u.unterstuetzt === true) eintrag.unterstuetzt = true;
+        plan.push(eintrag);
+      }
+    });
+    return fehler.length ? { plan: null, fehler } : { plan, fehler: [] };
+  }
+
+  /** Was passiert mit bisherigen Einträgen? -> { entfallen: [{name, zeilen}], neu: [name] } */
+  function planAenderungen(alt, neu, rows) {
+    const neuNamen = new Set(neu.map((u) => u.name));
+    const altNamen = new Set(alt.map((u) => u.name));
+    const entfallen = [...altNamen].filter((n) => !neuNamen.has(n))
+      .map((name) => ({ name, zeilen: rows.filter((r) => r.uebung === name).length })).filter((e) => e.zeilen > 0);
+    return { entfallen, neu: [...neuNamen].filter((n) => !altNamen.has(n)) };
+  }
+
+  /** Plan als lesbares JSON (eine Übung pro Zeile) */
+  function planAlsText(plan) { return '[\n' + plan.map((u) => '  ' + JSON.stringify(u)).join(',\n') + '\n]'; }
+
+  /** Fertiger Text zum Kopieren für ein beliebiges Chat-Modell */
+  function planVorlage(plan) {
+    return 'Ich trainiere mit einer Trainings-App. Unten steht mein Trainingsplan als JSON.\n' +
+      'Ändere ihn so: [HIER DEINE ÄNDERUNG EINTRAGEN]\n\n' +
+      'Regeln:\n' +
+      '- Antworte nur mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n' +
+      '- Jede Übung hat genau diese Felder: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt).\n' +
+      '- tag ist Mo, Mi oder Do. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min darf nicht größer als wdh_max sein.\n' +
+      '- schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null, wenn ich das Gewicht selbst entscheide (Körpergewicht, Sprünge).\n' +
+      '- unterstuetzt: true heißt Hilfsmaschine (Unterstützung sinkt mit dem Fortschritt). Lass das so.\n' +
+      '- Namen bestehender Übungen NICHT ändern, sonst geht ihr Verlauf verloren. Neue Übungen bekommen neue Namen.\n' +
+      '- Die Reihenfolge in der Liste ist die Reihenfolge im Training.\n\n' +
+      'Mein Plan:\n' + planAlsText(plan) + '\n';
+  }
+
   // ---------- Log-Zeilen <-> Verlauf ----------
   /** rows: [{datum, uebung, satz, gewicht, reps, rpe, notiz}] -> Einheiten einer Übung */
   function verlaufFuer(rows, uebung) {
@@ -291,6 +363,6 @@
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     START, FESTE_WOCHEN, DOPPELSPIELWOCHEN, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
-    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
+    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
   };
 });

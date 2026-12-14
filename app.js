@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   const L = window.Logik;
-  const UEB = window.UEBUNGEN;
+  const STANDARD = window.UEBUNGEN;
+  let UEB = STANDARD;
   const KEY = 'trainer-karlo-v1';
   const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
@@ -15,17 +16,21 @@
   function laden() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && Array.isArray(s.rows)) return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null };
+      if (s && Array.isArray(s.rows)) {
+        const p = s.plan ? L.planPruefen(s.plan) : null;
+        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: p && p.plan ? p.plan : null };
+      }
     } catch (e) { /* kaputt oder nicht verfügbar: leer starten */ }
-    return { rows: [], profil: {}, sicherung: null };
+    return { rows: [], profil: {}, sicherung: null, plan: null };
   }
   let speicherOk = true;
   function speichern() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); speicherOk = true; } catch (e) { speicherOk = false; }
   }
   const S = laden();
+  if (S.plan) UEB = S.plan;
   const heute = L.heuteIso();
-  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '' };
+  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -51,10 +56,13 @@
   const gewichtText = (cfg, g) => L.gewichtText(cfg, g);
 
   // ---------- Training ----------
+  // Alternativen (Klimmzüge/Latzug) gelten nur, wenn beide Übungen im Plan stehen
+  const paarFuer = (name) => L.ALTERNATIVEN.find((p) => p.includes(name) && p.every((n) => UEB.some((u) => u.name === n)));
+
   function sichtbareUebungen(tag) {
     const liste = UEB.filter((u) => u.tag === tag);
     return liste.filter((u) => {
-      const paar = L.ALTERNATIVEN.find((p) => p.includes(u.name));
+      const paar = paarFuer(u.name);
       if (!paar) return true;
       return (ui.alt[paar[0]] || paar[0]) === u.name;
     });
@@ -75,7 +83,7 @@
     karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
     if (!gespeichert.length) karte.append(el('div', { class: 'leise' }, emp.hinweis));
 
-    const paar = L.ALTERNATIVEN.find((p) => p.includes(cfg.name));
+    const paar = paarFuer(cfg.name);
     if (paar) {
       const anderes = paar.find((n) => n !== cfg.name);
       karte.append(el('button', { class: 'text', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } },
@@ -219,10 +227,47 @@
   }
 
   function herunterladen(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([text], { type: name.endsWith('.json') ? 'application/json' : 'text/csv;charset=utf-8' }));
     const a = el('a', { href: url, download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ---------- Trainingsplan als Datei ----------
+  function planBereich() {
+    const eigen = !!S.plan;
+    const feld = el('textarea', { rows: 6, placeholder: 'Plan als JSON hier einfügen …', value: ui.planText, oninput: () => { ui.planText = feld.value; ui.planPruefung = null; } });
+    const aus = el('div', {});
+    const setzen = (plan) => { S.plan = plan; UEB = plan || STANDARD; ui.alt = {}; ui.offen = {}; ui.planText = ''; ui.planPruefung = null; speichern(); };
+
+    const p = ui.planPruefung;
+    if (p && p.fehler.length) {
+      aus.append(el('div', { class: 'banner rot' }, el('b', {}, 'Nichts übernommen. Das muss korrigiert werden:'),
+        el('ul', { class: 'einfach' }, p.fehler.slice(0, 8).map((f) => el('li', {}, f))), p.fehler.length > 8 ? '… und ' + (p.fehler.length - 8) + ' weitere.' : null));
+    } else if (p) {
+      const a = L.planAenderungen(UEB, p.plan, S.rows);
+      aus.append(el('div', { class: 'banner blau' }, el('b', {}, 'Plan ist gültig: ' + p.plan.length + ' Übungen.'),
+        a.neu.length ? el('div', {}, 'Neu: ' + a.neu.join(', ')) : null,
+        a.entfallen.length ? el('div', {}, 'Achtung, kommt nicht mehr vor (Einträge bleiben im Log, werden aber nicht mehr angezeigt): ' +
+          a.entfallen.map((e) => e.name + ' (' + e.zeilen + ' Zeilen)').join(', ')) : null));
+      aus.append(el('button', { class: 'knopf voll', onclick: () => { setzen(p.plan); ui.meldung = 'Neuer Plan aktiv: ' + p.plan.length + ' Übungen.'; render(); } }, 'Plan übernehmen'));
+    }
+
+    const kopieren = (text, ok) => {
+      const zeigen = () => { ui.meldung = ''; feld.value = text; ui.planText = text; feld.focus(); feld.select(); aus.replaceChildren(el('div', { class: 'banner gelb' }, 'Kopieren nicht möglich. Der Text steht im Feld, markiere und kopiere ihn von dort.')); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { aus.replaceChildren(el('div', { class: 'banner blau' }, ok)); }).catch(zeigen);
+      else zeigen();
+    };
+
+    return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
+      el('div', { class: 'leise' }, eigen ? 'Eigener Plan aktiv (' + UEB.length + ' Übungen).' : 'Standardplan aktiv (' + UEB.length + ' Übungen).'),
+      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Ändern ohne Programmieren: „Vorlage kopieren“, in irgendeinen Chat (auch kostenlos) einfügen, Änderungswunsch eintragen, die Antwort hier einfügen und prüfen lassen.'),
+      el('button', { class: 'knopf voll', onclick: () => kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Vorlage für Chat kopieren'),
+      el('button', { class: 'knopf leise voll', onclick: () => herunterladen('uebungen-' + heute + '.json', L.planAlsText(UEB) + '\n') }, 'Plan als Datei exportieren (JSON)'),
+      el('label', {}, 'Neuen Plan einfügen'), feld,
+      el('button', { class: 'knopf leise voll', onclick: () => { ui.planText = feld.value; ui.planPruefung = L.planPruefen(feld.value); render(); } }, 'Prüfen'),
+      aus,
+      eigen ? el('button', { class: 'knopf rot voll', onclick: () => { setzen(null); ui.meldung = 'Standardplan wiederhergestellt.'; render(); } }, 'Standardplan wiederherstellen') : null);
   }
 
   function verlaufAnsicht() {
@@ -274,6 +319,8 @@
       el('button', { class: 'knopf leise voll', onclick: () => datei.click() }, 'CSV importieren'), datei,
       el('div', { class: 'leise', style: 'margin-top:8px' },
         'Die CSV hat dasselbe Format wie log.csv im Repository. Zum Auswerten mit dem Skript als log.csv speichern.')));
+
+    wurzel.append(planBereich());
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'iPhone: wichtig'),
       el('div', { class: 'leise' }, 'Öffne die Seite in Safari, tippe auf „Teilen“ und dann „Zum Home-Bildschirm“. Nur so löscht iOS deine Daten nicht nach ca. 7 Tagen ohne Nutzung. Exportiere trotzdem regelmäßig.')));
