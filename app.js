@@ -739,7 +739,7 @@
           if (!L.profilOk({ gewicht: g, groesse: neu.groesse, alter: neu.alter })) {
             fehler.hidden = false; fehler.textContent = 'Bitte Alter (14–80), Größe (100–250 cm) und Gewicht (40–200 kg) angeben.'; return;
           }
-          S.profil = neu;
+          S.profil = { ...p, ...neu }; // Tipps und Mahlzeiten aus dem Profil bleiben erhalten
           if (g !== letzter('Körpergewicht') ) {
             S.rows = S.rows.filter((r) => !(r.uebung === 'Körpergewicht' && r.datum === heute)).concat({ datum: heute, uebung: 'Körpergewicht', satz: 1, gewicht: g, reps: null, rpe: null, notiz: '' });
           }
@@ -750,7 +750,7 @@
     if (offen) { wurzel.append(form); return wurzel; }
 
     const zuschlag = L.ausdauerZuschlag(S.rows, heute, gewicht);
-    const e = L.ernaehrung(person, ziel, zuschlag);
+    const e = L.ernaehrung(person, ziel, zuschlag, p.mahlzeiten);
     if (heute < L.addTage(L.einstellungen().start, 28) && ziel !== 'erhalt') {
       wurzel.append(el('div', { class: 'banner blau' }, 'Empfehlung: Iss die ersten 4 Wochen auf Erhalt und miss Gewicht und Taille. Danach entscheiden wir, ob ein Defizit überhaupt nötig ist.'));
     }
@@ -774,13 +774,9 @@
         el('div', {}, '≈ ' + m.kcal + ' kcal · ' + m.protein + ' g Protein · ' + m.kh + ' g KH · ' + m.fett + ' g Fett'),
         el('div', { class: 'leise' }, m.beispiel)))));
 
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'So setzt du es um'), el('ul', { class: 'einfach' },
-      el('li', {}, 'Sonntag vorkochen: Reis oder Kartoffeln, Hähnchen oder Hack, Gemüse in Dosen. Das deckt Mittag und Abend.'),
-      el('li', {}, 'Zwischen 13 Uhr und dem Training liegen oft über 4 Stunden. Iss davor einen Snack (Skyr, Quark, Brot mit Pute, Banane).'),
-      el('li', {}, 'Pro Mahlzeit 30–50 g Protein: Eier, Skyr, Quark, Hähnchen, Pute, Thunfisch, Lachs, Rind, Linsen, Tofu.'),
-      el('li', {}, 'Nach dem Training in den nächsten 2 Stunden eine richtige Mahlzeit mit Kohlenhydraten und Protein.'),
-      el('li', {}, 'Kalorien nur nach 2 Wochen Gewichtsverlauf anpassen, um ca. 150–200 kcal. Nie nach einem einzelnen Tag.'),
-      el('li', {}, 'Den „Rettungsring“ kannst du nicht gezielt wegtrainieren. Er geht mit mäßigem Defizit, Krafttraining, viel Protein und Schlaf. Dein Fortschritt zeigt sich an der Taille.'))));
+    const tipps = Array.isArray(p.tipps) && p.tipps.length ? p.tipps : L.STANDARD_TIPPS;
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'So setzt du es um'), el('ul', { class: 'einfach' }, tipps.map((t) => el('li', {}, t))),
+      Array.isArray(p.tipps) && p.tipps.length ? null : el('div', { class: 'leise' }, 'Allgemeine Tipps. Eigene Tipps zu deinem Plan kommen mit dem Profil-Import.')));
 
     const taille = letzter('Taille'); const hals = letzter('Hals');
     const bf = taille && hals ? L.koerperfettNavy(taille, hals, person.groesse) : null;

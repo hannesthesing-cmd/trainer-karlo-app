@@ -428,6 +428,17 @@
         const num = (k, lo, hi) => { if (n[k] === undefined || n[k] === null) return; if (typeof n[k] === 'number' && n[k] >= lo && n[k] <= hi) aus[k] = n[k]; else f('Ernährung: „' + k + '“ muss eine Zahl von ' + lo + ' bis ' + hi + ' sein.'); };
         num('alter', 14, 80); num('groesse', 100, 250); num('schritte', 1000, 40000);
         if (n.ziel !== undefined && n.ziel !== null) { if (ZIELE[n.ziel]) aus.ziel = n.ziel; else f('Ernährung: „ziel“ muss erhalt, aufbau oder abnehmen sein.'); }
+        if (n.tipps !== undefined && n.tipps !== null) {
+          if (Array.isArray(n.tipps) && n.tipps.length <= 8 && n.tipps.every((t) => typeof t === 'string' && t.trim() && t.length <= 240)) aus.tipps = n.tipps.map((t) => t.trim());
+          else f('Ernährung: „tipps“ muss eine Liste mit höchstens 8 Texten (je bis 240 Zeichen) sein.');
+        }
+        if (n.mahlzeiten !== undefined && n.mahlzeiten !== null) {
+          const ok = (m) => m && typeof m === 'object' && ['name', 'zeit', 'beispiel'].every((k) => typeof m[k] === 'string' && m[k].trim() && m[k].length <= 240)
+            && (m.anteil === undefined || m.anteil === null || (typeof m.anteil === 'number' && m.anteil >= 5 && m.anteil <= 100));
+          if (Array.isArray(n.mahlzeiten) && n.mahlzeiten.length >= 1 && n.mahlzeiten.length <= 6 && n.mahlzeiten.every(ok)) {
+            aus.mahlzeiten = n.mahlzeiten.map((m) => ({ name: m.name.trim(), zeit: m.zeit.trim(), beispiel: m.beispiel.trim(), ...(typeof m.anteil === 'number' ? { anteil: m.anteil } : {}) }));
+          } else f('Ernährung: „mahlzeiten“ muss 1 bis 6 Einträge mit name, zeit, beispiel (Texte) und optional anteil (5 bis 100 Prozent) haben.');
+        }
         profil.ernaehrung = aus;
         vorschau.push('Ernährung: ' + (Object.keys(aus).length ? Object.keys(aus).join(', ') : 'übersprungen (später im Reiter Ernährung eintragen)'));
       }
@@ -479,7 +490,9 @@
       einstellungen: { module: { kraft: true, volleyball: true, fussball: false, laufen: true, radfahren: false }, kraftTage: ['Mo', 'Mi'], volleyTage: ['Di', 'Fr'], laufTage: ['Sa'], beinTag: 'Mi' },
       plan: [{ name: 'Kniebeuge', tag: 'Mi', saetze: 4, wdh_min: 6, wdh_max: 8, schritt_kg: 2.5 }, { name: 'Plank', tag: 'Mo', saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null }],
       spielplan: { volleyball: [{ datum: '2027-01-17', heim: false, gegner: 'Beispiel-Team' }] },
-      ernaehrung: { alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt' },
+      ernaehrung: { alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt',
+        tipps: ['Nach dem Beintraining am Mittwoch eine Mahlzeit mit Kohlenhydraten und Protein.', 'Am Spieltag vorher kohlenhydratreich essen und genug trinken.'],
+        mahlzeiten: [{ name: 'Snack vor dem Training', zeit: '60–90 Min. vorher', beispiel: 'Banane und Skyr', anteil: 20 }, { name: 'Mahlzeit nach dem Training', zeit: 'innerhalb von 2 Stunden danach', beispiel: 'Reis, Hähnchen und Gemüse', anteil: 80 }] },
       koerperwerte: [{ datum: 'heute', art: 'Körpergewicht', wert: 80 }],
     };
     return 'Du bist mein Trainer und richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
@@ -490,6 +503,7 @@
       '- Laufen und Radfahren: An welchen Tagen mache ich das ungefähr regelmäßig? Optional, „keine festen Tage“ ist erlaubt.\n' +
       '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
       '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
+      'ERNÄHRUNGSTIPPS: Frage mich dafür NICHTS zu meinem Alltag, meinen Essenszeiten oder meinem Beruf. Schreibe die Tipps nur aus meinen Sportarten, Trainingstagen und meinem Ziel, ohne Uhrzeiten und ohne Annahmen über mein Leben.\n\n' +
       '4. Fasse alles kurz zusammen und frage, ob es stimmt.\n\n' +
       'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
       'REGELN FÜR DAS JSON:\n' +
@@ -500,6 +514,8 @@
       '- plan: Liste der Übungen. Jede Übung hat genau: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt). tag ist einer meiner Krafttage. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min nicht größer als wdh_max. schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null bei Körpergewichtsübungen. unterstuetzt: true nur für Übungen an einer Hilfsmaschine. Jeder Name nur einmal, Reihenfolge = Reihenfolge im Training, pro Tag etwa 4 bis 8 Übungen. Ohne Krafttraining: "plan": [].\n' +
       '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele genannt habe.\n' +
       '- ernaehrung: { "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
+      '- ernaehrung.tipps (optional): 4 bis 6 kurze Tipps (je höchstens 240 Zeichen), die zu meinen Sportarten und Trainingstagen passen, z. B. Essen vor und nach dem Training, vor dem schweren Beintag, vor Spielen, Protein, Trinken. Keine Tipps zu Alltag, Beruf oder Uhrzeiten.\n' +
+      '- ernaehrung.mahlzeiten (optional): 3 bis 5 Beispiel-Mahlzeiten { "name", "zeit", "beispiel", "anteil" } mit zeit relativ zum Training (z. B. „60–90 Min. vorher“), ohne Uhrzeiten. anteil ist der Prozentanteil an der Tagesmenge, die Anteile ergeben zusammen etwa 100.\n' +
       '- koerperwerte: Liste mit { "datum": "heute", "art": "Körpergewicht" | "Taille" | "Hals" | "Sprunghöhe", "wert": Zahl in kg bzw. cm }. Weglassen, wenn ich nichts genannt habe.\n' +
       '- Erfinde keine Werte, die ich nicht genannt habe. Lass dafür den Teil weg.\n\n' +
       'So sieht das Format aus (nur als Beispiel, nicht als mein Profil):\n' + JSON.stringify(beispiel, null, 2) + '\n';
@@ -705,8 +721,36 @@
     return runden50(grundumsatz(p) * pal + 300);
   }
 
-  /** p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen */
-  function ernaehrung(p, ziel, zuschlag) {
+  /** Neutrale Tipps, solange das Profil keine eigenen mitbringt */
+  const STANDARD_TIPPS = [
+    'Pro Mahlzeit 30–50 g Protein: Eier, Skyr, Quark, Hähnchen, Pute, Thunfisch, Lachs, Rind, Linsen, Tofu.',
+    'Vor dem Training einen leichten Snack mit Kohlenhydraten (Banane, Brot, Skyr mit Haferflocken), nach dem Training eine richtige Mahlzeit mit Kohlenhydraten und Protein.',
+    'Kalorien nur nach 2 Wochen Gewichtsverlauf anpassen, um ca. 150–200 kcal. Nie nach einem einzelnen Tag.',
+  ];
+
+  /** Standard-Mahlzeiten ohne feste Uhrzeiten. Anteile je Nährstoff (p = Protein, k = Kohlenhydrate, f = Fett) */
+  const STANDARD_MAHLZEITEN = [
+    { name: 'Frühstück', zeit: 'morgens', pA: 0.25, kA: 0.25, fA: 0.30,
+      beispiel: 'Haferflocken mit Skyr oder Quark, Banane und Nüssen – oder Vollkornbrot mit Eiern und Käse plus Obst' },
+    { name: 'Mittagessen', zeit: 'mittags', pA: 0.30, kA: 0.25, fA: 0.30,
+      beispiel: 'Reis oder Kartoffeln, Hähnchen, Pute oder Rind, viel Gemüse, 1 EL Olivenöl' },
+    { name: 'Snack vor dem Training', zeit: '60–90 Min. vorher', pA: 0.15, kA: 0.20, fA: 0.10,
+      beispiel: 'Skyr oder Quark mit Obst und Haferflocken – oder Brot mit Putenbrust und eine Banane (leicht verdaulich)' },
+    { name: 'Mahlzeit nach dem Training', zeit: 'innerhalb von 2 Stunden danach', pA: 0.30, kA: 0.30, fA: 0.30,
+      beispiel: 'Nudeln oder Reis mit Fisch, Hack oder Tofu und Gemüse; dazu gern Milch oder Quark' },
+  ];
+
+  /** Mahlzeiten aus dem Profil ({name, zeit, beispiel, anteil?}) in dieselbe Form bringen.
+      Ohne Anteile wird gleichmäßig verteilt; mit Anteilen (Prozent) gilt der Anteil für alle Nährstoffe. */
+  function mahlzeitenVorlage(liste) {
+    if (!Array.isArray(liste) || !liste.length) return STANDARD_MAHLZEITEN;
+    const hat = liste.every((m) => typeof m.anteil === 'number' && m.anteil > 0);
+    const summe = hat ? liste.reduce((a, m) => a + m.anteil, 0) : 0;
+    return liste.map((m) => { const a = hat ? m.anteil / summe : 1 / liste.length; return { name: m.name, zeit: m.zeit, beispiel: m.beispiel, pA: a, kA: a, fA: a }; });
+  }
+
+  /** p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen, mahlzeiten: optionale Liste aus dem Profil */
+  function ernaehrung(p, ziel, zuschlag, mahlzeiten) {
     if (!profilOk(p)) return null;
     const z = ZIELE[ziel] || ZIELE.erhalt;
     const erhalt = erhaltsbedarf(p);
@@ -714,16 +758,7 @@
     const protein = Math.round(p.gewicht * z.protein);
     const fett = Math.round(p.gewicht * 0.9);
     const kh = Math.max(0, Math.round((kcal - protein * 4 - fett * 9) / 4));
-    const verteilung = [
-      { name: 'Frühstück', zeit: 'morgens', pA: 0.25, kA: 0.25, fA: 0.30,
-        beispiel: 'Haferflocken mit Skyr oder Quark, Banane und Nüssen – oder Vollkornbrot mit Eiern und Käse plus Obst' },
-      { name: 'Mittagessen', zeit: 'ca. 13 Uhr', pA: 0.30, kA: 0.25, fA: 0.30,
-        beispiel: 'Reis oder Kartoffeln, Hähnchen, Pute oder Rind, viel Gemüse, 1 EL Olivenöl (vorgekocht)' },
-      { name: 'Snack vor dem Training', zeit: '60–90 Min. vorher', pA: 0.15, kA: 0.20, fA: 0.10,
-        beispiel: 'Skyr oder Quark mit Obst und Haferflocken – oder Brot mit Putenbrust und eine Banane (leicht verdaulich)' },
-      { name: 'Abendessen nach dem Training', zeit: 'nach dem Training', pA: 0.30, kA: 0.30, fA: 0.30,
-        beispiel: 'Nudeln oder Reis mit Fisch, Hack oder Tofu und Gemüse; dazu gern Milch oder Quark' },
-    ].map((m) => {
+    const verteilung = mahlzeitenVorlage(mahlzeiten).map((m) => {
       const pr = Math.round(protein * m.pA); const kk = Math.round(kh * m.kA); const ff = Math.round(fett * m.fA);
       return { name: m.name, zeit: m.zeit, protein: pr, kh: kk, fett: ff, kcal: Math.round(pr * 4 + kk * 4 + ff * 9), beispiel: m.beispiel };
     });
@@ -758,7 +793,7 @@
   }
 
   return {
-    ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
+    ZIELE, STANDARD_TIPPS, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
