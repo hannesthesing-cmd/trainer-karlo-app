@@ -213,7 +213,7 @@
         el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
     } else if (spieleAm(ui.datum).length) {
       const sp = spieleAm(ui.datum);
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, sp.length > 1 ? 'Doppelspieltag' : 'Spieltag'),
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spieltag'),
         el('div', { class: 'leise' }, 'Kein Krafttraining.'), sp.map((x) => el('div', { style: 'margin-top:6px' }, el('b', {}, spielText(x)))),
         el('button', { class: 'knopf voll', onclick: () => { ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); } }, 'Warm-up öffnen')));
     } else {

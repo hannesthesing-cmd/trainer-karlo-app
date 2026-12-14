@@ -21,7 +21,7 @@
   };
   const fmt = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
 
-  // ---------- Kalender (3 Wochen Aufbau, dann Deload; Doppelspielwochen = Deload) ----------
+  // ---------- Kalender (3 Wochen Aufbau, dann Deload) ----------
   const START = '2026-12-14';
   const FESTE_WOCHEN = {
     '2026-12-14': 'einstieg',
@@ -30,7 +30,6 @@
     '2027-01-04': 'deload',
     '2027-01-11': 'spielwoche', // Beintraining bewusst leicht
   };
-  const DOPPELSPIELWOCHEN = ['2027-01-18', '2027-04-19'];
 
   function wochenplan(bisMontag) {
     const typen = {};
@@ -38,8 +37,7 @@
     for (let w = START; w <= bisMontag; w = addTage(w, 7)) {
       let t;
       if (FESTE_WOCHEN[w]) t = FESTE_WOCHEN[w];
-      else if (DOPPELSPIELWOCHEN.includes(w)) t = 'deload';
-      else if (aufbau >= 3 && !DOPPELSPIELWOCHEN.includes(addTage(w, 7))) t = 'deload';
+      else if (aufbau >= 3) t = 'deload';
       else t = 'aufbau';
       typen[w] = t;
       aufbau = t === 'deload' ? 0 : aufbau + 1;
@@ -428,7 +426,7 @@
 
   return {
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    START, FESTE_WOCHEN, DOPPELSPIELWOCHEN, ALTERNATIVEN, PRO_SEITE,
+    START, FESTE_WOCHEN, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
