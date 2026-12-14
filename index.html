@@ -7,24 +7,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Trainer">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#0e0e10">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Trainer Karlo</title>
 <style>
 :root {
-  --bg: #f4f6fa; --karte: #ffffff; --text: #0f172a; --leise: #5b6475; --linie: #dde2ec;
-  --akzent: #2563eb; --akzent-text: #ffffff;
-  --gruen: #15803d; --gruen-bg: #dcfce7; --gelb: #a16207; --gelb-bg: #fef3c7;
-  --rot: #b91c1c; --rot-bg: #fee2e2; --blau-bg: #dbeafe; --grau-bg: #e8ebf2;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1020; --karte: #151c30; --text: #eef1f8; --leise: #9aa4ba; --linie: #263050;
-    --akzent: #5b8cff; --akzent-text: #0b1020;
-    --gruen: #4ade80; --gruen-bg: #123524; --gelb: #fbbf24; --gelb-bg: #3a2c0a;
-    --rot: #f87171; --rot-bg: #3b1417; --blau-bg: #172a55; --grau-bg: #212a45;
-  }
+  color-scheme: dark;
+  --bg: #0e0e10; --karte: #1a1b1e; --text: #f2f2f3; --leise: #9a9da5; --linie: #2a2c31;
+  --akzent: #ff7a1a; --akzent-text: #111111;
+  --gruen: #4ade80; --gruen-bg: #14301f; --rot: #f87171; --rot-bg: #3a1618;
+  --spiel: #6ba3e8; --blau-bg: #17263d; --grau-bg: #25272c;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
@@ -48,11 +41,11 @@ h2 { font-size: 17px; margin: 0 0 6px; }
 .chip.heute { border-width: 2px; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--grau-bg); }
 .badge.steigern { background: var(--gruen-bg); color: var(--gruen); }
-.badge.halten, .badge.manuell { background: var(--blau-bg); color: var(--akzent); }
+.badge.halten, .badge.manuell { background: var(--blau-bg); color: var(--spiel); }
 .badge.senken { background: var(--rot-bg); color: var(--rot); }
-.badge.deload { background: var(--gelb-bg); color: var(--gelb); }
+.badge.deload { background: var(--grau-bg); color: var(--text); border: 1px solid var(--akzent); }
 .banner { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 15px; }
-.banner.gelb { background: var(--gelb-bg); color: var(--gelb); }
+.banner.gelb { background: var(--grau-bg); color: var(--text); border: 1px solid var(--akzent); }
 .banner.rot { background: var(--rot-bg); color: var(--rot); }
 .banner.blau { background: var(--blau-bg); }
 .gewicht { font-size: 26px; font-weight: 700; }
@@ -79,15 +72,15 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag.leer { background: transparent; border-color: var(--linie); color: var(--leise); }
 .tag.gruen { background: var(--gruen-bg); color: var(--gruen); font-weight: 700; }
 .tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
-.tag.blau { background: var(--blau-bg); color: var(--akzent); font-weight: 700; }
-.tag.offen { background: transparent; border-color: var(--gelb); color: var(--gelb); }
+.tag.blau { background: var(--blau-bg); color: var(--spiel); font-weight: 700; }
+.tag.offen { background: transparent; border-color: var(--akzent); color: var(--akzent); }
 .tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }
-.punkt { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--akzent); }
+.punkt { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--spiel); }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--leise); }
 .legende span { display: inline-flex; align-items: center; gap: 4px; }
 .legende .punkt { position: static; }
 .kasten { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-.kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--akzent); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
+.kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--spiel); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
 .listenzeile { display: flex; justify-content: space-between; width: 100%; min-height: 44px; align-items: center; padding: 0 2px; background: none; border: 0;
   border-bottom: 1px solid var(--linie); color: var(--text); font: inherit; text-align: left; }
 .diagramm { width: 100%; height: auto; margin: 8px 0; }
