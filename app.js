@@ -54,7 +54,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, mArt: 'Training', sport: null };
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, uebungenOffen: false, mArt: 'Training', sport: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -508,7 +508,7 @@
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
-        kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten', style: 'border:2px solid var(--akzent);background:transparent' }), 'Kraft steht an') : null,
+        kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten offen' }), 'Kraft steht an') : null,
         L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
         L.ausdauerTageIdx().length ? el('span', {}, el('i', { class: 'kasten ausdauer' }), 'Laufen/Rad geplant') : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
@@ -601,13 +601,17 @@
   function uebungsListe() {
     const namen = UEB.filter((x) => x.schritt_kg !== null).map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
     if (!namen.length) return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Sobald du etwas einträgst, erscheinen hier deine Übungen mit Kurve.'));
-    return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Tippe auf eine Übung für die Kurve.'),
+    // Eingeklappt, weil die Liste lang ist; der Zustand bleibt beim Zurückkehren von der Kurve erhalten
+    const liste = el('details', { class: 'karte' }, el('summary', {}, el('b', {}, 'Übungen (' + namen.length + ')'), ' – tippe für die Kurven'),
       namen.map((n) => {
         const d = kurvenDaten(n);
         const letzte = d.punkte.length ? d.punkte[d.punkte.length - 1].wert : null;
         return el('button', { class: 'listenzeile', onclick: () => { ui.verlaufUebung = n; render(); window.scrollTo(0, 0); } },
           el('span', {}, n), el('span', { class: 'leise' }, letzte === null ? '–' : fmt(letzte) + ' ' + d.einheit));
       }));
+    liste.open = !!ui.uebungenOffen;
+    liste.addEventListener('toggle', () => { ui.uebungenOffen = liste.open; });
+    return liste;
   }
 
   function uebungsDetail(name) {
