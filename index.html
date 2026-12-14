@@ -15,9 +15,9 @@
 :root {
   color-scheme: dark;
   --bg: #0e0e10; --karte: #1a1b1e; --text: #f2f2f3; --leise: #9a9da5; --linie: #2a2c31;
-  --akzent: #e07b3a; --akzent-text: #111111;
+  --akzent: #c47a43; --akzent-text: #111111;
   --gruen: #4ade80; --gruen-bg: #14301f; --rot: #f87171; --rot-bg: #3a1618;
-  --spiel: #d4d6db; --blau-bg: #25272c; --grau-bg: #25272c; --spiel-bg: #3b3e45;
+  --spiel: #6ba3e8; --spiel-bg: #17263d; --blau-bg: #25272c; --grau-bg: #25272c;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
@@ -72,13 +72,11 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag.leer { background: transparent; border-color: var(--linie); color: var(--leise); }
 .tag.gruen { background: var(--gruen-bg); color: var(--gruen); font-weight: 700; }
 .tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
-.tag.blau { background: var(--spiel-bg); color: var(--text); font-weight: 700; }
+.tag.blau { background: var(--spiel-bg); color: var(--spiel); font-weight: 700; }
 .tag.offen { background: transparent; border-color: var(--akzent); color: var(--akzent); }
 .tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }
-.punkt { position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--spiel); }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--leise); }
 .legende span { display: inline-flex; align-items: center; gap: 4px; }
-.legende .punkt { position: static; }
 .kasten { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .kasten.gruen { background: var(--gruen); } .kasten.rot { background: var(--rot); } .kasten.blau { background: var(--spiel); } .kasten.grau { background: var(--grau-bg); border: 1px solid var(--linie); }
 .listenzeile { display: flex; justify-content: space-between; width: 100%; min-height: 44px; align-items: center; padding: 0 2px; background: none; border: 0;
@@ -89,6 +87,7 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .diagramm .kurve { fill: none; stroke: var(--akzent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .diagramm .punktkurve { fill: var(--akzent); }
 .warm { margin: 10px 0; }
+.tausch { flex: none; min-height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--linie); background: none; color: var(--leise); font-size: 13px; }
 .nav button.aktiv { color: var(--akzent); font-weight: 700; }
 .zahlen { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .zahl { background: var(--bg); border-radius: 12px; padding: 10px; }

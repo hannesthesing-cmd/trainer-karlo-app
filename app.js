@@ -90,16 +90,12 @@
     karte.append(el('div', { class: 'zeile spreizen' },
       el('h2', {}, cfg.name),
       el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
-    karte.append(el('div', { class: 'leise' }, 'Ziel: ', emp.wdh));
+    const paar = paarFuer(cfg.name);
+    const anderes = paar ? paar.find((n) => n !== cfg.name) : null;
+    karte.append(el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh),
+      paar ? el('button', { class: 'tausch', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } }, '⇄ ' + anderes) : null));
     karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
     if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
-
-    const paar = paarFuer(cfg.name);
-    if (paar) {
-      const anderes = paar.find((n) => n !== cfg.name);
-      karte.append(el('button', { class: 'text', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } },
-        'Stattdessen: ' + anderes));
-    }
 
     if (gespeichert.length) {
       const reps = gespeichert.map((r) => r.reps).join('/');
@@ -348,7 +344,7 @@
         class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
         'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
         onclick: () => { ui.datum = d; ui.tab = 'training'; render(); window.scrollTo(0, 0); },
-      }, String(Number(d.slice(8))), st.volley ? el('i', { class: 'punkt' }) : null));
+      }, String(Number(d.slice(8)))));
     });
     const gruen = status.filter((s) => s.farbe === 'gruen').length;
     const geplant = gruen + status.filter((s) => s.farbe === 'rot').length;
@@ -364,8 +360,7 @@
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Kraft trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'ausgelassen'),
-        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag'),
-        el('span', {}, el('i', { class: 'punkt' }), 'Volleyball')),
+        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
 
