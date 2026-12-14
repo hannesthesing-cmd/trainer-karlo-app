@@ -145,6 +145,14 @@ window.UEBUNGEN = [
   "schritt_kg": 5
  },
  {
+  "name": "Drop-Landings",
+  "tag": "Do",
+  "saetze": 2,
+  "wdh_min": 5,
+  "wdh_max": 5,
+  "schritt_kg": null
+ },
+ {
   "name": "Schulterdrücken KH",
   "tag": "Do",
   "saetze": 3,
@@ -166,7 +174,7 @@ window.UEBUNGEN = [
   "saetze": 3,
   "wdh_min": 12,
   "wdh_max": 15,
-  "schritt_kg": 2.5
+  "schritt_kg": 1
  },
  {
   "name": "Reverse Fly",
@@ -174,7 +182,7 @@ window.UEBUNGEN = [
   "saetze": 3,
   "wdh_min": 12,
   "wdh_max": 15,
-  "schritt_kg": 2.5
+  "schritt_kg": 1
  },
  {
   "name": "Außenrotation Kabel",
@@ -182,7 +190,7 @@ window.UEBUNGEN = [
   "saetze": 3,
   "wdh_min": 12,
   "wdh_max": 12,
-  "schritt_kg": 2.5
+  "schritt_kg": 1
  },
  {
   "name": "Trizeps",
@@ -215,13 +223,5 @@ window.UEBUNGEN = [
   "wdh_min": 12,
   "wdh_max": 12,
   "schritt_kg": 5
- },
- {
-  "name": "Drop-Landings",
-  "tag": "Do",
-  "saetze": 2,
-  "wdh_min": 5,
-  "wdh_max": 5,
-  "schritt_kg": null
  }
 ];
