@@ -165,7 +165,7 @@
     if (cfg.schritt_kg === null) return aus('manuell', 'selbst entscheiden (Höhe, Zusatzlast, Technik)');
     const bereich = cfg.wdh_min < cfg.wdh_max;
     const zuSchwer = bereich ? minReps < cfg.wdh_min : minReps <= cfg.wdh_min - 2;
-    if (zuSchwer) return aus('senken', 'Letztes Mal ' + ist + ' – zu schwer, ca. 5 % weniger');
+    if (zuSchwer) return aus('senken', 'Letztes Mal ' + ist + ' – zu schwer');
     if (arbeit.length < cfg.saetze) return aus('halten', 'Letztes Mal ' + ist + ' – es fehlten Sätze');
     if (minReps < cfg.wdh_max) return aus('halten', 'Letztes Mal ' + ist + ' – obere Wiederholungszahl in allen Sätzen schaffen');
     if (rpes.length && Math.max(...rpes) > 9) return aus('halten', 'Letztes Mal RPE ' + fmt(Math.max(...rpes)) + ' – erst sauberer, dann steigern');
@@ -189,6 +189,21 @@
   /** Zahl im Eingabefeld <-> gespeichertes Gewicht (bei unterstützten Übungen mit umgedrehtem Vorzeichen) */
   const anzeigeWert = (cfg, g) => (cfg && cfg.unterstuetzt && g !== 0 ? -g : g);
   const speicherWert = anzeigeWert;
+
+  /** Zu schwer: Gewicht aus den echten Wiederholungen schätzen (Epley), sodass die untere Zielwiederholungszahl passt.
+      Maximalkraft ≈ Gewicht × (1 + Wdh./30), Zielgewicht = Maximalkraft ÷ (1 + Ziel-Wdh./30), auf halbe Steigerungsschritte gerundet.
+      Die Senkung ist auf ca. 15 % pro Einheit begrenzt. -> { gewicht, begrenzt } */
+  function senkenAuf(cfg, saetze) {
+    const top = Math.max(...saetze.map((s) => s.gewicht));
+    const beste = Math.max(...saetze.filter((s) => s.gewicht === top).map((s) => s.reps));
+    const schritt = cfg.schritt_kg / 2;
+    const ziel = runden((top * (1 + beste / 30)) / (1 + cfg.wdh_min / 30), schritt);
+    const untergrenze = Math.ceil((top * 0.85) / schritt - 1e-9) * schritt;
+    let gewicht = Math.max(ziel, untergrenze);
+    const begrenzt = ziel < untergrenze;
+    if (gewicht >= top) gewicht = Math.max(0, top - schritt);   // „zu schwer“ heißt immer: leichter
+    return { gewicht, begrenzt };
+  }
 
   /** Empfehlung für das nächste Workout einer Übung.
       verlauf: [{ datum, saetze: [{gewicht, reps, rpe, notiz}] }] (alle bisherigen Einheiten)
@@ -218,9 +233,14 @@
     let hinweis = b.text;
     if (b.status === 'steigern') gewicht = b.top + schritt(cfg, b.top);
     if (b.status === 'senken') {
-      gewicht = cfg.unterstuetzt
-        ? (b.top > 0 ? Math.max(0, b.top - 2.5) : b.top - cfg.schritt_kg)   // mehr Unterstützung
-        : runden(b.top * 0.95, cfg.schritt_kg / 2);
+      if (cfg.unterstuetzt) {
+        gewicht = b.top > 0 ? Math.max(0, b.top - 2.5) : b.top - cfg.schritt_kg;   // mehr Unterstützung
+        hinweis += ', mehr Unterstützung';
+      } else {
+        const z = senkenAuf(cfg, basis.saetze);
+        gewicht = z.gewicht;
+        hinweis += ': Für ' + cfg.wdh_min + ' Wdh. passen ca. ' + fmt(z.gewicht) + ' kg (Schätzwert' + (z.begrenzt ? ', höchstens ca. 15 % weniger pro Einheit' : '') + ')';
+      }
     }
     if (reduziert) {
       gewicht = b.top;
