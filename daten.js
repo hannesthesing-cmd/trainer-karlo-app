@@ -193,6 +193,14 @@ window.UEBUNGEN = [
   "schritt_kg": 1
  },
  {
+  "name": "Hängendes Knieheben",
+  "tag": "Do",
+  "saetze": 3,
+  "wdh_min": 10,
+  "wdh_max": 10,
+  "schritt_kg": null
+ },
+ {
   "name": "Trizeps",
   "tag": "Do",
   "saetze": 3,
@@ -207,14 +215,6 @@ window.UEBUNGEN = [
   "wdh_min": 12,
   "wdh_max": 12,
   "schritt_kg": 2.5
- },
- {
-  "name": "Hängendes Knieheben",
-  "tag": "Do",
-  "saetze": 3,
-  "wdh_min": 10,
-  "wdh_max": 10,
-  "schritt_kg": null
  },
  {
   "name": "Einbeiniges Wadenheben",
