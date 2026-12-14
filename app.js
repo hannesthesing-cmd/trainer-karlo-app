@@ -4,7 +4,7 @@
   const L = window.Logik;
   const STANDARD = window.UEBUNGEN;
   let UEB = STANDARD;
-  const SPIELE = window.SPIELPLAN || [];
+  const SPIELPLAN_FEST = window.SPIELPLAN || [];
   const KEY = 'trainer-karlo-v1';
   const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
@@ -14,6 +14,7 @@
   // Schlichte Linien-Symbole (24 × 24), Farbe kommt vom Reiter
   const ICONS = {
     training: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+    einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     volleyball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c2 3 2.5 6.5 0 9-2.5 2.5-6.5 3-9 2M12 12c3.5-1 6.5 0 9 3M12 12c-1 4-3 6.5-6 8"/>',
     verlauf: '<path d="M3 20h18M4 16l5-5 4 3 7-8"/>',
     ernaehrung: '<circle cx="12" cy="12" r="5.500"/><path d="M3 3v5.500a1.500 1.500 0 0 0 3 0V3M4.500 3v18M21 21V3c-2 1.500-3 4-3 7h3"/>',
@@ -30,10 +31,10 @@
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && Array.isArray(s.rows)) {
         const p = s.plan ? L.planPruefen(s.plan) : null;
-        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: p && p.plan ? p.plan : null };
+        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: p && p.plan ? p.plan : null, einstellungen: s.einstellungen || null };
       }
     } catch (e) { /* kaputt oder nicht verfügbar: leer starten */ }
-    return { rows: [], profil: {}, sicherung: null, plan: null };
+    return { rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null };
   }
   let speicherOk = true;
   function speichern() {
@@ -41,10 +42,14 @@
   }
   const S = laden();
   if (S.plan) UEB = S.plan;
+  L.setzeEinstellungen(S.einstellungen);
   const heute = L.heuteIso();
-  const KRAFT_WT = [0, 2, 3]; // Krafttage Mo, Mi, Do; Di/Fr ist Volleyball-Training (Reiter Volleyball)
-  const naechsterKrafttag = (d) => { while (!KRAFT_WT.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
-  const ui = { tab: 'training', datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
+  // Krafttage kommen aus den Einstellungen (Standard Mo, Mi, Do); Volleyball-Tage ebenso (Standard Di, Fr)
+  const kraftWT = () => L.kraftTageIdx();
+  const spiele = () => (L.einstellungen().module.volleyball && L.einstellungen().beispiel ? SPIELPLAN_FEST : []);
+  const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
+  const ersterReiter = () => (L.einstellungen().module.kraft ? 'training' : L.einstellungen().module.volleyball ? 'volleyball' : 'verlauf');
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, volleyArt: 'Training' };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -186,6 +191,7 @@
 
   // Spielplan (fest) plus selbst eingetragene Spiele (Reiter Volleyball), ein Eintrag pro Spiel
   function alleSpiele() {
+    const SPIELE = spiele();
     const fest = new Set(SPIELE.map((x) => x.datum));
     const eigene = S.rows.filter((r) => r.uebung === L.VOLLEYBALL_ARTEN.Spiel && !fest.has(r.datum))
       .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
@@ -205,7 +211,7 @@
 
     wurzel.append(el('div', { class: 'zeile' },
       el('button', { class: 'knopf leise', 'aria-label': 'Vorherige Woche', onclick: () => { ui.datum = L.addTage(ui.datum, -7); render(); } }, '◀'),
-      el('div', { class: 'chips', style: 'flex:1' }, KRAFT_WT.map((i) => {
+      el('div', { class: 'chips', style: 'flex:1' }, kraftWT().map((i) => {
         const t = TAGE[i]; const d = L.addTage(mo, i);
         return el('button', { class: 'chip' + (d === ui.datum ? ' aktiv' : '') + (d === heute ? ' heute' : ''), onclick: () => { ui.datum = d; render(); } },
           t, el('small', {}, datumKurz(d)));
@@ -214,13 +220,17 @@
 
     if (typ === 'deload') wurzel.append(el('div', { class: 'banner gelb' }, 'Deload: Gewichte halten, ca. 40 % weniger Sätze.'));
     if (typ === 'spielwoche') wurzel.append(el('div', { class: 'banner gelb' }, 'Spielwoche: Mittwoch Beine leicht (Gewicht halten, weniger Sätze).'));
+    if (!kraftWT().length) return wurzel;
     if (typ === 'einstieg') wurzel.append(el('div', { class: 'banner blau' }, 'Einstieg: Wähle Gewichte, mit denen du sauber arbeitest (2–3 Wdh. in Reserve).'));
 
     const wt = L.wochentag(ui.datum);
-    const tag = ['Mo', null, 'Mi', 'Do'][wt];
-    const titel = { Mo: 'Oberkörper schwer + Rumpf', Mi: 'Beine schwer + Sprung', Do: 'Oberkörper Aufbau + Prävention' }[tag];
-    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + ' · ' + titel));
-    sichtbareUebungen(tag).forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
+    const tag = TAGE[wt];
+    // Tagesnamen gibt es nur im Beispiel-Plan; sonst steht nur der Wochentag da
+    const titel = L.einstellungen().beispiel ? { Mo: 'Oberkörper schwer + Rumpf', Mi: 'Beine schwer + Sprung', Do: 'Oberkörper Aufbau + Prävention' }[tag] : null;
+    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')));
+    const heutige = sichtbareUebungen(tag);
+    if (!heutige.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' ist im Plan keine Übung eingetragen. Ändere den Plan im Reiter Verlauf oder die Krafttage in den Einstellungen.'));
+    heutige.forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
     return wurzel;
   }
 
@@ -235,7 +245,7 @@
 
     const kommend = alleSpiele().filter((x) => x.datum >= heute).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
-      el('div', { class: 'leise' }, 'Training: Dienstag und Freitag.'),
+      el('div', { class: 'leise' }, 'Training: ' + L.einstellungen().volleyTage.join(', ') + '.'),
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
         : el('div', { class: 'leise' }, 'Keine weiteren Spiele im Spielplan.')));
 
@@ -356,13 +366,17 @@
     const [j, m] = ui.monat.split('-').map(Number);
     const zellen = [];
     for (let i = 0; i < L.wochentag(tage[0]); i++) zellen.push(el('div', {}));
-    const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute, SPIELE));
+    const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute, spiele()));
     tage.forEach((d, i) => {
       const st = status[i];
       zellen.push(el('button', {
         class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
         'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
-        onclick: () => { if (KRAFT_WT.includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else ui.tab = 'volleyball'; render(); window.scrollTo(0, 0); },
+        onclick: () => {
+          const m = L.einstellungen().module;
+          if (kraftWT().includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else if (m.volleyball) ui.tab = 'volleyball'; else return;
+          render(); window.scrollTo(0, 0);
+        },
       }, String(Number(d.slice(8)))));
     });
     const gruen = status.filter((s) => s.farbe === 'gruen').length;
@@ -379,7 +393,7 @@
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Kraft trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'ausgelassen'),
-        el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Volleyball-Training'),
+        L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Volleyball-Training')] : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
@@ -569,7 +583,7 @@
     if (offen) { wurzel.append(form); return wurzel; }
 
     const e = L.ernaehrung(person, ziel);
-    if (heute < L.addTage(L.START, 28) && ziel !== 'erhalt') {
+    if (heute < L.addTage(L.einstellungen().start, 28) && ziel !== 'erhalt') {
       wurzel.append(el('div', { class: 'banner blau' }, 'Empfehlung: Iss die ersten 4 Wochen auf Erhalt und miss Gewicht und Taille. Danach entscheiden wir, ob ein Defizit überhaupt nötig ist.'));
     }
     wurzel.append(el('div', { class: 'karte' }, el('div', { class: 'leise' }, 'Ziel: ' + e.ziel + ' · Schätzwert für ' + fmt(person.gewicht) + ' kg'),
@@ -609,11 +623,63 @@
     return wurzel;
   }
 
+  // ---------- Einstellungen ----------
+  function einstellungenAnsicht() {
+    const wurzel = el('div', {}, el('h1', {}, 'Einstellungen'),
+      el('div', { class: 'leise' }, 'Schalte ein, was du trainierst. Reiter, Kalender und Wochenrhythmus richten sich danach. Verlauf und Ernährung sind immer da.'));
+    const e = L.einstellungen();
+    const aendern = (neu) => { S.einstellungen = L.einstellungenBereinigen({ ...e, ...neu }); L.setzeEinstellungen(S.einstellungen); speichern(); ui.datum = naechsterKrafttag(ui.datum); render(); };
+    const schalter = (text, an, onchange) => el('label', { class: 'schalter' }, el('input', { type: 'checkbox', checked: an, onchange: (ev) => onchange(ev.target.checked) }), text);
+    const tagWahl = (aktiv, onwahl) => el('div', { class: 'chips' }, TAGE.map((t) => el('button', {
+      class: 'chip' + (aktiv.includes(t) ? ' aktiv' : ''), 'aria-pressed': aktiv.includes(t) ? 'true' : 'false',
+      onclick: () => { const neu = aktiv.includes(t) ? aktiv.filter((x) => x !== t) : aktiv.concat(t); if (neu.length) onwahl(neu); },
+    }, t)));
+
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Sportarten'),
+      schalter('Krafttraining', e.module.kraft, (v) => aendern({ module: { ...e.module, kraft: v } })),
+      schalter('Volleyball', e.module.volleyball, (v) => aendern({ module: { ...e.module, volleyball: v } })),
+      el('div', { class: 'leise' }, 'Aus bedeutet: der Reiter verschwindet und der Kalender zeigt es nicht mehr. Deine Einträge bleiben erhalten.')));
+
+    if (e.module.kraft) {
+      const planTage = TAGE.filter((t) => UEB.some((u) => u.tag === t));
+      const fehlt = planTage.filter((t) => !e.kraftTage.includes(t));
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Krafttage'), tagWahl(e.kraftTage, (neu) => aendern({ kraftTage: neu })),
+        el('div', { class: 'leise' }, 'Dein Plan hat Übungen für: ' + (planTage.join(', ') || 'keinen Tag') + '.'),
+        fehlt.length ? el('div', { class: 'banner gelb' }, 'Für ' + fehlt.join(', ') + ' hat dein Plan Übungen, aber der Tag ist hier nicht gewählt. Diese Übungen werden nicht angezeigt. Wähle den Tag oder ändere den Plan im Reiter Verlauf.') : null,
+        e.kraftTage.filter((t) => !planTage.includes(t)).length ? el('div', { class: 'leise' }, 'Ohne Übungen im Plan: ' + e.kraftTage.filter((t) => !planTage.includes(t)).join(', ') + '. Importiere einen Plan, der diese Tage nutzt (Reiter Verlauf).') : null));
+    }
+    if (e.module.volleyball) {
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Volleyball-Training'), tagWahl(e.volleyTage, (neu) => aendern({ volleyTage: neu })),
+        el('div', { class: 'leise' }, 'An diesen Tagen zeigt der Kalender Volleyball-Training. Spiele trägst du im Reiter Volleyball ein.')));
+    }
+
+    const start = el('input', { type: 'date', value: e.start, onchange: () => { if (start.value) aendern({ start: start.value }); } });
+    const takt = el('select', { onchange: () => aendern({ deloadAlle: Number(takt.value) }) },
+      [3, 4, 5, 6].map((n) => el('option', { value: n, selected: n === e.deloadAlle }, 'alle ' + n + ' Wochen')));
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Wochenrhythmus'),
+      el('label', {}, 'Start (wird auf den Montag der Woche gesetzt)'), start,
+      el('label', {}, 'Deload-Woche (weniger Sätze, Gewichte halten)'), takt));
+
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Beispiel von Hannes'),
+      schalter('Beispiel-Kalender verwenden', e.beispiel, (v) => aendern({ beispiel: v })),
+      el('div', { class: 'leise' }, 'Enthält den Spielplan der Tecklenburger Land Volleys II, die Spielwoche am 11.01., den freien 24.12. und die Tagesnamen (z. B. „Beine schwer + Sprung“). Ausschalten für einen eigenen Plan ohne diese Besonderheiten.')));
+
+    wurzel.append(el('button', { class: 'knopf leise voll', onclick: () => { S.einstellungen = null; L.setzeEinstellungen(null); speichern(); ui.datum = naechsterKrafttag(heute); render(); } }, 'Auf Standard zurücksetzen'));
+    return wurzel;
+  }
+
   // ---------- Rahmen ----------
-  const TABS = [['training', 'training', 'Training', trainingAnsicht], ['volleyball', 'volleyball', 'Volleyball', volleyballAnsicht],
-    ['verlauf', 'verlauf', 'Verlauf', verlaufAnsicht], ['ernaehrung', 'ernaehrung', 'Ernährung', ernaehrungAnsicht]];
+  // Reiter richten sich nach den Einstellungen; der Einstellungen-Reiter ist immer da
+  function reiter() {
+    const m = L.einstellungen().module;
+    return [m.kraft ? ['training', 'training', 'Training', trainingAnsicht] : null, m.volleyball ? ['volleyball', 'volleyball', 'Volleyball', volleyballAnsicht] : null,
+      ['verlauf', 'verlauf', 'Verlauf', verlaufAnsicht], ['ernaehrung', 'ernaehrung', 'Ernährung', ernaehrungAnsicht],
+      ['einstellungen', 'einstellungen', 'Einstell.', einstellungenAnsicht]].filter(Boolean);
+  }
   function render() {
+    const TABS = reiter();
     const tab = TABS.find((t) => t[0] === ui.tab) || TABS[0];
+    ui.tab = tab[0];
     const inhalt = document.getElementById('inhalt');
     inhalt.replaceChildren(tab[3]());
     document.getElementById('nav').replaceChildren(...TABS.map((t) => el('button', {

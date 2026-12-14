@@ -21,7 +21,9 @@
   };
   const fmt = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
 
-  // ---------- Kalender (3 Wochen Aufbau, dann Deload) ----------
+  // ---------- Einstellungen (Module, Trainingstage, Rhythmus) ----------
+  // Ohne gespeicherte Einstellungen gelten die Standardwerte (= Hannes' bisheriger Plan).
+  const WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const START = '2026-12-14';
   const FESTE_WOCHEN = {
     '2026-12-14': 'einstieg',
@@ -31,13 +33,48 @@
     '2027-01-11': 'spielwoche', // Beintraining bewusst leicht
   };
 
+  /** beispiel = true: Hannes' Beispiel (feste Wochen, Spielwoche, freier 24.12., Mittwoch = schwerer Beintag) */
+  function standardEinstellungen() {
+    return { module: { kraft: true, volleyball: true }, kraftTage: ['Mo', 'Mi', 'Do'], volleyTage: ['Di', 'Fr'], start: START, deloadAlle: 4, beispiel: true };
+  }
+  let E = standardEinstellungen();
+
+  const tageListe = (x, standard) => {
+    const t = Array.isArray(x) ? WOCHENTAGE.filter((d) => x.includes(d)) : [];
+    return t.length ? t : standard;
+  };
+  const istDatum = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(ms(d));
+
+  /** Macht aus beliebigen (auch kaputten) Einstellungen eine gültige Fassung; fehlende Werte kommen aus dem Standard. */
+  function einstellungenBereinigen(e) {
+    const d = standardEinstellungen();
+    const x = e && typeof e === 'object' ? e : {};
+    const m = x.module && typeof x.module === 'object' ? x.module : {};
+    return {
+      module: { kraft: typeof m.kraft === 'boolean' ? m.kraft : d.module.kraft, volleyball: typeof m.volleyball === 'boolean' ? m.volleyball : d.module.volleyball },
+      kraftTage: tageListe(x.kraftTage, d.kraftTage),
+      volleyTage: tageListe(x.volleyTage, d.volleyTage),
+      start: istDatum(x.start) ? montag(x.start) : d.start,
+      deloadAlle: Number.isInteger(x.deloadAlle) && x.deloadAlle >= 3 && x.deloadAlle <= 8 ? x.deloadAlle : d.deloadAlle,
+      beispiel: typeof x.beispiel === 'boolean' ? x.beispiel : d.beispiel,
+    };
+  }
+  function setzeEinstellungen(e) { E = einstellungenBereinigen(e); return E; }
+  const einstellungen = () => JSON.parse(JSON.stringify(E));
+  const tagIndex = (liste) => liste.map((t) => WOCHENTAGE.indexOf(t));
+  const kraftTageIdx = () => (E.module.kraft ? tagIndex(E.kraftTage) : []);
+  const volleyTageIdx = () => (E.module.volleyball ? tagIndex(E.volleyTage) : []);
+
+  // ---------- Kalender (Aufbauwochen, dann Deload) ----------
   function wochenplan(bisMontag) {
     const typen = {};
+    const feste = E.beispiel ? FESTE_WOCHEN : {};
     let aufbau = 0;
-    for (let w = START; w <= bisMontag; w = addTage(w, 7)) {
+    for (let w = E.start; w <= bisMontag; w = addTage(w, 7)) {
       let t;
-      if (FESTE_WOCHEN[w]) t = FESTE_WOCHEN[w];
-      else if (aufbau >= 3) t = 'deload';
+      if (feste[w]) t = feste[w];
+      else if (w === E.start) t = 'einstieg';
+      else if (aufbau >= E.deloadAlle - 1) t = 'deload';
       else t = 'aufbau';
       typen[w] = t;
       aufbau = t === 'deload' ? 0 : aufbau + 1;
@@ -48,7 +85,7 @@
   /** Wochentyp für ein beliebiges Datum: einstieg | aufbau | deload | spielwoche */
   function wochentyp(datum) {
     const m = montag(datum);
-    if (m < START) return 'aufbau';
+    if (m < E.start) return 'aufbau';
     return wochenplan(m)[m];
   }
 
@@ -111,7 +148,7 @@
       -> { gewicht (null = noch kein Startgewicht), saetze, wdh, status, hinweis } */
   function empfehlung(cfg, verlauf, heute) {
     const typ = wochentyp(heute);
-    const reduziert = typ === 'deload' || (typ === 'spielwoche' && cfg.tag === 'Mi');
+    const reduziert = typ === 'deload' || (typ === 'spielwoche' && cfg.tag === 'Mi');  // Spielwoche gibt es nur im Beispiel-Kalender
     const saetze = reduziert ? Math.max(1, Math.round(cfg.saetze * 0.6)) : cfg.saetze;
     const zielText = repsText({ ...cfg, saetze });
 
@@ -148,7 +185,6 @@
   }
 
   // ---------- Trainingsplan als Datei (JSON) ----------
-  const PLAN_TAGE = ['Mo', 'Mi', 'Do'];
   const istZahl = (x) => typeof x === 'number' && isFinite(x);
   const istGanz = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 
@@ -175,7 +211,7 @@
       if (!name) f('Name fehlt.');
       else if (namen.has(name)) f('Name kommt doppelt vor.');
       namen.add(name);
-      if (!PLAN_TAGE.includes(u.tag)) f('„tag“ muss Mo, Mi oder Do sein.');
+      if (!WOCHENTAGE.includes(u.tag)) f('„tag“ muss Mo, Di, Mi, Do, Fr, Sa oder So sein.');
       if (!istGanz(u.saetze, 1, 10)) f('„saetze“ muss eine ganze Zahl von 1 bis 10 sein.');
       if (!istGanz(u.wdh_min, 1, 50)) f('„wdh_min“ muss eine ganze Zahl von 1 bis 50 sein.');
       if (!istGanz(u.wdh_max, 1, 50)) f('„wdh_max“ muss eine ganze Zahl von 1 bis 50 sein.');
@@ -211,7 +247,7 @@
       'Regeln:\n' +
       '- Antworte nur mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n' +
       '- Jede Übung hat genau diese Felder: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt).\n' +
-      '- tag ist Mo, Mi oder Do. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min darf nicht größer als wdh_max sein.\n' +
+      '- tag ist der Trainingstag: einer von ' + E.kraftTage.join(', ') + ' (meine Krafttage). saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min darf nicht größer als wdh_max sein.\n' +
       '- schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null, wenn ich das Gewicht selbst entscheide (Körpergewicht, Sprünge).\n' +
       '- unterstuetzt: true heißt Hilfsmaschine (Unterstützung sinkt mit dem Fortschritt). Lass das so.\n' +
       '- Namen bestehender Übungen NICHT ändern, sonst geht ihr Verlauf verloren. Neue Übungen bekommen neue Namen.\n' +
@@ -234,9 +270,8 @@
 
   // ---------- Kalender-Ansicht und Trainingswert (Reiter Verlauf) ----------
   const VOLLEYBALL_ARTEN = { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' };
-  const KRAFT_TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   // Tage, an denen laut plan.md bewusst kein Krafttraining ansteht (Weihnachten: nur Mo + Mi)
-  const FREIE_TAGE = ['2026-12-24'];
+  const FREIE_TAGE = ['2026-12-24']; // gilt nur im Beispiel-Kalender
 
   /** Alle Tage eines Monats (ym = 'JJJJ-MM') als ISO-Daten */
   function monatsTage(ym) {
@@ -250,7 +285,7 @@
     return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0');
   };
 
-  const TRAININGSTAGE = [1, 4]; // Volleyball-Training Di + Fr (Mo = 0)
+  const TRAININGSTAGE = [1, 4]; // Standard: Volleyball-Training Di + Fr (Mo = 0); eingestellt wird es über volleyTage
 
   /** Status eines Tages für den Kalender. spiele = Spielplan [{ datum, ... }]
       -> { farbe: gruen | rot | blau | training | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
@@ -263,11 +298,12 @@
       : tagRows.some((r) => r.uebung === VOLLEYBALL_ARTEN.Training) ? 'Training' : null;
     const namen = new Set(uebungen.map((u) => u.name));
     if (tagRows.some((r) => namen.has(r.uebung))) return { farbe: 'gruen', volley };
-    if (datum < START) return { farbe: 'leer', volley };
-    const spiel = volley === 'Spiel' || (spiele || []).some((s) => s.datum === datum);
-    const training = volley === 'Training' || TRAININGSTAGE.includes(wochentag(datum));
+    if (datum < E.start) return { farbe: 'leer', volley };
+    const spiel = volley === 'Spiel' || (E.module.volleyball && (spiele || []).some((s) => s.datum === datum));
+    const training = volley === 'Training' || volleyTageIdx().includes(wochentag(datum));
     if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : 'leer'), volley };
-    const krafttag = uebungen.some((u) => KRAFT_TAGE.indexOf(u.tag) === wochentag(datum)) && !FREIE_TAGE.includes(datum);
+    const krafttag = kraftTageIdx().includes(wochentag(datum)) && uebungen.some((u) => WOCHENTAGE.indexOf(u.tag) === wochentag(datum)) &&
+      !(E.beispiel && FREIE_TAGE.includes(datum));
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
     return { farbe: spiel ? 'blau' : (training ? 'training' : 'grau'), volley };
   }
@@ -426,7 +462,7 @@
 
   return {
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    START, FESTE_WOCHEN, ALTERNATIVEN, PRO_SEITE,
+    START, FESTE_WOCHEN, WOCHENTAGE, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
