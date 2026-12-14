@@ -714,11 +714,30 @@
   /** Grundumsatz nach Mifflin-St Jeor (Männer) */
   const grundumsatz = (p) => 10 * p.gewicht + 6.25 * p.groesse - 5 * p.alter + 5;
 
-  /** Erhaltsbedarf: Grundumsatz × Alltagsfaktor (nach Schritten) + ca. 300 kcal/Tag für Kraft + Volleyball */
+  /** Durchschnittlicher Mehrbedarf je Einheit: (MET − 1) × kg × Stunden. MET = Anstrengung gegenüber Ruhe (Richtwerte aus Tabellen,
+      kein Messwert): Krafttraining 5, Volleyball-Training 4, Fußball-Training 7. Spiele zählen nicht mit.
+      Laufen und Radfahren stehen nicht hier: Sie werden aus dem Log berechnet (ausdauerZuschlag). */
+  const TRAININGSLAST = {
+    kraft: { met: 5, stunden: 1, tage: 'kraftTage' },
+    volleyball: { met: 4, stunden: 1.5, tage: 'volleyTage' },
+    fussball: { met: 7, stunden: 1.5, tage: 'fussballTage' },
+  };
+
+  /** Durchschnittlicher Mehrbedarf pro Tag (kcal) aus den eingeschalteten Sportarten und ihren Trainingstagen */
+  function trainingsZuschlag(gewicht) {
+    if (!(gewicht > 0)) return 0;
+    const woche = Object.keys(TRAININGSLAST).filter((id) => E.module[id]).reduce((a, id) => {
+      const t = TRAININGSLAST[id];
+      return a + (t.met - 1) * gewicht * t.stunden * (E[t.tage] || []).length;
+    }, 0);
+    return woche / 7;
+  }
+
+  /** Erhaltsbedarf: Grundumsatz × Alltagsfaktor (nach Schritten) + durchschnittlicher Trainingsbedarf pro Tag (eingeschaltete Sportarten) */
   function erhaltsbedarf(p) {
     const schritte = p.schritte || 7000;
     const pal = schritte < 6000 ? 1.3 : schritte < 9000 ? 1.35 : 1.45;
-    return runden50(grundumsatz(p) * pal + 300);
+    return runden50(grundumsatz(p) * pal + trainingsZuschlag(p.gewicht));
   }
 
   /** Neutrale Tipps, solange das Profil keine eigenen mitbringt */
@@ -793,7 +812,7 @@
   }
 
   return {
-    ZIELE, STANDARD_TIPPS, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
+    ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
