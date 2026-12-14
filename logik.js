@@ -76,7 +76,7 @@
     const reps = arbeit.map((s) => s.reps);
     const rpes = arbeit.map((s) => s.rpe).filter((r) => r !== null && r !== undefined && r !== '');
     const minReps = Math.min(...reps);
-    const ist = arbeit.length + ' Sätze bei ' + fmt(top) + ' kg: ' + reps.join('/') + ' Wdh.';
+    const ist = arbeit.length + ' Sätze bei ' + gewichtText(cfg, top) + ': ' + reps.join('/') + ' Wdh.';
     const aus = (status, text) => ({ status, top, text });
 
     if (saetze.some((s) => schmerz(s.notiz))) return aus('halten', 'Schmerz notiert, nicht steigern');
@@ -90,10 +90,23 @@
     if (saetze.some((s) => /unsauber|abgefälscht|geschummelt/.test(String(s.notiz || '').toLowerCase()))) {
       return aus('halten', 'Technik war laut Notiz nicht sauber');
     }
-    return aus('steigern', 'Letztes Mal ' + ist + ' – geschafft, jetzt +' + fmt(cfg.schritt_kg) + ' kg');
+    if (cfg.unterstuetzt && top < 0) return aus('steigern', 'Letztes Mal ' + ist + ' – geschafft, jetzt ' + fmt(schritt(cfg, top)) + ' kg weniger Unterstützung');
+    return aus('steigern', 'Letztes Mal ' + ist + ' – geschafft, jetzt +' + fmt(schritt(cfg, top)) + ' kg');
   }
 
   const runden = (x, schritt) => Math.round(x / schritt) * schritt;
+
+  /* Unterstützte Übungen (Klimmzug-Maschine): Unterstützung wird als NEGATIVES Gewicht gespeichert
+     (-40 = 40 kg Unterstützung, 0 = Eigengewicht, +2,5 = Zusatzlast). Steigern heißt dann: weniger Unterstützung. */
+  function schritt(cfg, top) { return cfg.unterstuetzt && top >= 0 ? 2.5 : cfg.schritt_kg; }
+  function gewichtText(cfg, g) {
+    if (g === 0) return 'Eigengewicht';
+    if (cfg && cfg.unterstuetzt) return g < 0 ? fmt(-g) + ' kg Unterstützung' : '+' + fmt(g) + ' kg Zusatz';
+    return fmt(g) + ' kg';
+  }
+  /** Zahl im Eingabefeld <-> gespeichertes Gewicht (bei unterstützten Übungen mit umgedrehtem Vorzeichen) */
+  const anzeigeWert = (cfg, g) => (cfg && cfg.unterstuetzt && g !== 0 ? -g : g);
+  const speicherWert = anzeigeWert;
 
   /** Empfehlung für das nächste Workout einer Übung.
       verlauf: [{ datum, saetze: [{gewicht, reps, rpe, notiz}] }] (alle bisherigen Einheiten)
@@ -108,7 +121,9 @@
     if (!frueher.length) {
       return {
         gewicht: null, saetze, wdh: zielText, status: 'start',
-        hinweis: 'Noch keine Daten. Nimm ein Gewicht, mit dem du die Wiederholungen sauber schaffst und noch 2–3 übrig hättest.',
+        hinweis: cfg.unterstuetzt
+          ? 'Noch keine Daten. Wähle so viel Unterstützung, dass du die Wiederholungen sauber schaffst und noch 2–3 übrig hättest.'
+          : 'Noch keine Daten. Nimm ein Gewicht, mit dem du die Wiederholungen sauber schaffst und noch 2–3 übrig hättest.',
       };
     }
     // Basis: letzte Einheit außerhalb einer Deload-Woche (Deload-Gewichte sagen nichts über die Form)
@@ -119,8 +134,12 @@
     let gewicht = b.top;
     let status = b.status;
     let hinweis = b.text;
-    if (b.status === 'steigern') gewicht = b.top + cfg.schritt_kg;
-    if (b.status === 'senken') gewicht = runden(b.top * 0.95, cfg.schritt_kg / 2);
+    if (b.status === 'steigern') gewicht = b.top + schritt(cfg, b.top);
+    if (b.status === 'senken') {
+      gewicht = cfg.unterstuetzt
+        ? (b.top > 0 ? Math.max(0, b.top - 2.5) : b.top - cfg.schritt_kg)   // mehr Unterstützung
+        : runden(b.top * 0.95, cfg.schritt_kg / 2);
+    }
     if (reduziert) {
       gewicht = b.top;
       status = 'deload';
@@ -272,6 +291,6 @@
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     START, FESTE_WOCHEN, DOPPELSPIELWOCHEN, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
-    wochenplan, wochentyp, schmerz, repsText, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
+    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
   };
 });

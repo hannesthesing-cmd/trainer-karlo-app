@@ -48,7 +48,7 @@
     const j = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
     return 1 + Math.round(((t - j) / 86400000 - 3 + ((j.getUTCDay() + 6) % 7)) / 7);
   };
-  const gewichtText = (g) => (g === 0 ? 'Eigengewicht' : fmt(g) + ' kg');
+  const gewichtText = (cfg, g) => L.gewichtText(cfg, g);
 
   // ---------- Training ----------
   function sichtbareUebungen(tag) {
@@ -72,7 +72,7 @@
       el('h2', {}, cfg.name),
       el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
     karte.append(el('div', { class: 'leise' }, 'Ziel: ', emp.wdh));
-    karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? 'Startgewicht wählen' : gewichtText(emp.gewicht)));
+    karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
     if (!gespeichert.length) karte.append(el('div', { class: 'leise' }, emp.hinweis));
 
     const paar = L.ALTERNATIVEN.find((p) => p.includes(cfg.name));
@@ -84,9 +84,9 @@
 
     if (gespeichert.length) {
       const reps = gespeichert.map((r) => r.reps).join('/');
-      karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', gewichtText(gespeichert[0].gewicht), ' × ', reps));
+      karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', gewichtText(cfg, gespeichert[0].gewicht), ' × ', reps));
       const nach = L.empfehlung(cfg, L.verlaufFuer(S.rows, cfg.name), L.addTage(datum, 7));
-      karte.append(el('div', { class: 'leise' }, 'Nächstes Mal: ', nach.gewicht === null ? '–' : gewichtText(nach.gewicht),
+      karte.append(el('div', { class: 'leise' }, 'Nächstes Mal: ', nach.gewicht === null ? '–' : gewichtText(cfg, nach.gewicht),
         nach.status === 'deload' ? ' (Deload-Woche)' : ''));
       if (gespeichert.some((r) => L.schmerz(r.notiz))) {
         karte.append(el('div', { class: 'banner rot' },
@@ -104,7 +104,7 @@
     const anzahl = Math.max(emp.saetze, gespeichert.length);
     const zeilen = [];
     const satzZeile = (i, alt) => {
-      const g = el('input', { type: 'text', inputmode: 'decimal', placeholder: emp.gewicht === null ? 'kg' : fmt(emp.gewicht), value: alt ? String(alt.gewicht).replace('.', ',') : '', 'aria-label': 'Gewicht Satz ' + (i + 1) });
+      const g = el('input', { type: 'text', inputmode: 'decimal', placeholder: emp.gewicht === null ? 'kg' : fmt(L.anzeigeWert(cfg, emp.gewicht)), value: alt ? String(L.anzeigeWert(cfg, alt.gewicht)).replace('.', ',') : '', 'aria-label': 'Gewicht Satz ' + (i + 1) });
       const r = el('input', { type: 'text', inputmode: 'numeric', placeholder: String(cfg.wdh_max), value: alt && alt.reps !== null ? String(alt.reps) : '', 'aria-label': 'Wiederholungen Satz ' + (i + 1) });
       const p = el('select', { 'aria-label': 'RPE Satz ' + (i + 1) }, el('option', { value: '' }, 'RPE'),
         [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((x) => el('option', { value: x, selected: alt && alt.rpe === x }, fmt(x))));
@@ -115,9 +115,10 @@
     const liste = el('div', {});
     for (let i = 0; i < anzahl; i++) liste.append(satzZeile(i, gespeichert[i]));
 
-    const schnell = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: emp.gewicht === null ? '' : String(emp.gewicht).replace('.', ',') });
+    const schnell = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: emp.gewicht === null ? '' : String(L.anzeigeWert(cfg, emp.gewicht)).replace('.', ',') });
+    if (cfg.unterstuetzt) panel.append(el('div', { class: 'banner blau' }, 'Maschine: Unterstützung in kg eintragen (0 = ohne Hilfe, Zusatzlast mit Minus, z. B. -2,5). Weniger Unterstützung = Fortschritt.'));
     panel.append(
-      el('label', {}, 'Schnell: Gewicht angeben, alle Sätze wie geplant geschafft'),
+      el('label', {}, cfg.unterstuetzt ? 'Schnell: Unterstützung angeben, alle Sätze wie geplant geschafft' : 'Schnell: Gewicht angeben, alle Sätze wie geplant geschafft'),
       el('div', { class: 'zeile' }, schnell,
         el('button', {
           class: 'knopf', onclick: () => {
@@ -139,7 +140,7 @@
           if (reps === null && g === null) return;           // leere Zeile
           if (reps === null) { problem = 'Bei einem Satz fehlen die Wiederholungen.'; return; }
           if (g === null) { if (cfg.schritt_kg === null || emp.gewicht === 0) g = 0; else { problem = 'Bei einem Satz fehlt das Gewicht.'; return; } }
-          neue.push({ datum, uebung: cfg.name, satz: neue.length + 1, gewicht: g, reps: Math.round(reps),
+          neue.push({ datum, uebung: cfg.name, satz: neue.length + 1, gewicht: L.speicherWert(cfg, g), reps: Math.round(reps),
             rpe: z.p.value === '' ? null : Number(z.p.value), notiz: '' });
         });
         if (problem || !neue.length) { fehler.hidden = false; fehler.textContent = problem || 'Trage mindestens einen Satz ein.'; return; }
@@ -249,7 +250,7 @@
         const nach = {};
         trainings.filter((r) => r.datum === d).forEach((r) => { (nach[r.uebung] = nach[r.uebung] || []).push(r); });
         return el('div', {}, el('b', {}, datumKurz(d)), el('ul', { class: 'einfach' }, Object.keys(nach).map((n) =>
-          el('li', {}, n + ': ' + gewichtText(Math.max(...nach[n].map((r) => r.gewicht))) + ' × ' + nach[n].map((r) => r.reps).join('/')))));
+          el('li', {}, n + ': ' + gewichtText(UEB.find((u) => u.name === n), Math.max(...nach[n].map((r) => r.gewicht))) + ' × ' + nach[n].map((r) => r.reps).join('/')))));
       })));
     }
 

@@ -14,7 +14,8 @@ window.UEBUNGEN = [
   "saetze": 4,
   "wdh_min": 6,
   "wdh_max": 8,
-  "schritt_kg": 2.5
+  "schritt_kg": 5,
+  "unterstuetzt": true
  },
  {
   "name": "Latzug",
