@@ -508,6 +508,7 @@
       el('div', { class: 'kal' }, zellen),
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
+        kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten', style: 'border:2px solid var(--akzent);background:transparent' }), 'Kraft steht an') : null,
         L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
         L.ausdauerTageIdx().length ? el('span', {}, el('i', { class: 'kasten ausdauer' }), 'Laufen/Rad geplant') : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
@@ -654,17 +655,6 @@
       });
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Körpergewicht (Wochenschnitt)'),
         el('table', {}, el('tr', {}, el('th', {}, 'Woche'), el('th', {}, 'Ø'), el('th', {}, 'Änderung')), zeilen)));
-    }
-
-    const trainings = S.rows.filter((r) => UEB.some((u) => u.name === r.uebung));
-    const tage = [...new Set(trainings.map((r) => r.datum))].sort().reverse().slice(0, 6);
-    if (tage.length) {
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'), tage.map((d) => {
-        const nach = {};
-        trainings.filter((r) => r.datum === d).forEach((r) => { (nach[r.uebung] = nach[r.uebung] || []).push(r); });
-        return el('div', {}, el('b', {}, datumKurz(d)), el('ul', { class: 'einfach' }, Object.keys(nach).map((n) =>
-          el('li', {}, n + ': ' + (UEB.find((u) => u.name === n).schritt_kg === null ? '' : gewichtText(UEB.find((u) => u.name === n), Math.max(...nach[n].map((r) => r.gewicht))) + ' × ') + nach[n].map((r) => r.reps).join('/') + (UEB.find((u) => u.name === n).schritt_kg === null ? ' Wdh.' : '')))));
-      })));
     }
 
     const datei = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: () => {

@@ -555,7 +555,7 @@
       -> { farbe: gruen | rot | blau | training | grau | offen | leer, volley: 'Training' | 'Spiel' | null }
       gruen = Kraft trainiert, rot = Krafttag ausgelassen (nur Vergangenheit), blau = Spiel (geplant oder eingetragen),
       training = Volleyball-Training (Di/Fr oder eingetragen), grau = Ruhetag,
-      offen = Krafttag heute noch nicht trainiert, leer = Zukunft oder vor Planstart */
+      offen = Krafttag, der noch ansteht (heute noch nicht trainiert oder in der Zukunft), leer = Zukunft ohne Termin oder vor Planstart */
   function tagesstatus(rows, uebungen, datum, heute, spiele) {
     const tagRows = rows.filter((r) => r.datum === datum);
     const aktiv = SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'mannschaft' && E.module[id]).map((id) => SPORTARTEN[id].arten);
@@ -568,9 +568,9 @@
     const spiel = volley === 'Spiel' || (aktiv.length > 0 && (spiele || []).some((s) => s.datum === datum));
     const training = volley === 'Training' || mannschaftTageIdx().includes(wochentag(datum));
     const geplant = ausdauerTageIdx().includes(wochentag(datum));
-    if (datum > heute) return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'leer')), volley };
     const krafttag = kraftTageIdx().includes(wochentag(datum)) && uebungen.some((u) => WOCHENTAGE.indexOf(u.tag) === wochentag(datum)) &&
       !E.freieTage.includes(datum);
+    if (datum > heute) return { farbe: krafttag ? 'offen' : spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'leer')), volley };
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
     return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant ? 'ausdauer' : 'grau')), volley };
   }
