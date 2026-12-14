@@ -427,8 +427,9 @@
     }
     return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
       el('div', { class: 'leise' }, eigen ? 'Eigener Plan aktiv (' + UEB.length + ' Übungen).' : 'Standardplan aktiv (' + UEB.length + ' Übungen).'),
-      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Vorlage in einen Chat einfügen, Wunsch eintragen, Antwort hier einfügen.'),
-      el('button', { class: 'knopf voll', onclick: () => kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Vorlage für Chat kopieren'),
+      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Neuer Plan: Prompt kopieren, in einen Chat (z. B. Claude oder ChatGPT) einfügen, Fragen beantworten, die JSON-Antwort unten einfügen und prüfen.'),
+      el('button', { class: 'knopf voll', onclick: () => kopieren(L.planPromptNeu(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen.') }, 'Prompt: neuen Plan erstellen lassen (kopieren)'),
+      el('button', { class: 'knopf leise voll', onclick: () => kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Prompt: meinen aktuellen Plan ändern (kopieren)'),
       el('button', { class: 'knopf leise voll', onclick: () => herunterladen('uebungen-' + heute + '.json', L.planAlsText(UEB) + '\n') }, 'Plan als Datei exportieren (JSON)'),
       el('label', {}, 'Neuen Plan einfügen'), feld,
       el('button', { class: 'knopf leise voll', onclick: () => { ui.planText = feld.value; ui.planPruefung = L.planPruefen(feld.value); render(); } }, 'Prüfen'),

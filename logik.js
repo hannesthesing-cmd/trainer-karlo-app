@@ -294,6 +294,33 @@
       'Mein Plan:\n' + planAlsText(plan) + '\n';
   }
 
+  /** Prompt für einen Chat, der einen ganz neuen Plan von Grund auf erstellt (stellt erst Fragen, antwortet dann nur mit JSON) */
+  function planPromptNeu() {
+    const beispiel = [
+      { name: 'Kniebeuge', tag: E.kraftTage[0], saetze: 4, wdh_min: 6, wdh_max: 8, schritt_kg: 2.5 },
+      { name: 'Klimmzüge', tag: E.kraftTage[0], saetze: 3, wdh_min: 6, wdh_max: 8, schritt_kg: 5, unterstuetzt: true },
+      { name: 'Plank', tag: E.kraftTage[E.kraftTage.length - 1], saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null },
+    ];
+    return 'Du bist mein Trainer. Erstelle mir einen Krafttrainingsplan für meine Trainings-App.\n\n' +
+      'SCHRITT 1: Stelle mir zuerst alle Fragen auf einmal und warte auf meine Antworten:\n' +
+      '- Welche Sportart(en) mache ich, und was ist mein Ziel (z. B. Muskelaufbau, Sprungkraft, Kraft)?\n' +
+      '- Wie viel Trainingserfahrung habe ich?\n' +
+      '- An welchen Wochentagen kann ich Krafttraining machen, und wie lange (Minuten pro Einheit)?\n' +
+      '- Welche Geräte habe ich (Fitnessstudio, Kurzhanteln, nur Körpergewicht, …)?\n' +
+      '- Habe ich Verletzungen oder Beschwerden, die du berücksichtigen musst? Stelle keine Diagnosen, lass belastende Übungen weg und empfiehl bei Schmerzen Arzt oder Physio.\n' +
+      '- Gibt es Schwerpunkte oder Übungen, die ich unbedingt will oder nicht mag?\n\n' +
+      'SCHRITT 2: Antworte dann NUR mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n\n' +
+      'Regeln für das JSON:\n' +
+      '- Eine Liste, jede Übung hat genau diese Felder: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt).\n' +
+      '- tag ist der Trainingstag: Mo, Di, Mi, Do, Fr, Sa oder So. Die Tage, die ich dir nenne.\n' +
+      '- saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min darf nicht größer als wdh_max sein.\n' +
+      '- schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null, wenn ich das Gewicht selbst entscheide (Körpergewichtsübungen, Sprünge).\n' +
+      '- unterstuetzt: true nur für Übungen an einer Hilfsmaschine (z. B. Klimmzug mit Unterstützung, die mit dem Fortschritt sinkt).\n' +
+      '- Jeder Name kommt nur einmal vor. Die Reihenfolge in der Liste ist die Reihenfolge im Training (schwere Grundübungen zuerst).\n' +
+      '- Pro Trainingstag etwa 4 bis 8 Übungen.\n\n' +
+      'So sieht das Format aus (nur als Beispiel, nicht als Plan):\n' + planAlsText(beispiel) + '\n';
+  }
+
   // ---------- Log-Zeilen <-> Verlauf ----------
   /** rows: [{datum, uebung, satz, gewicht, reps, rpe, notiz}] -> Einheiten einer Übung */
   function verlaufFuer(rows, uebung) {
@@ -552,7 +579,7 @@
     ZIELE, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     START, FESTE_WOCHEN, WOCHENTAGE, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
-    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
+    wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, TRAININGSTAGE, FREIE_TAGE, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
   };
 });
