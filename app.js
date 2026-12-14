@@ -30,7 +30,7 @@
   const S = laden();
   if (S.plan) UEB = S.plan;
   const heute = L.heuteIso();
-  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null };
+  const ui = { tab: 'training', datum: heute, offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -81,7 +81,7 @@
       el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
     karte.append(el('div', { class: 'leise' }, 'Ziel: ', emp.wdh));
     karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
-    if (!gespeichert.length) karte.append(el('div', { class: 'leise' }, emp.hinweis));
+    if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
 
     const paar = paarFuer(cfg.name);
     if (paar) {
@@ -178,9 +178,9 @@
       })),
       el('button', { class: 'knopf leise', 'aria-label': 'Nächste Woche', onclick: () => { ui.datum = L.addTage(ui.datum, 7); render(); } }, '▶')));
 
-    if (typ === 'deload') wurzel.append(el('div', { class: 'banner gelb' }, 'Deload-Woche: Gewichte halten, etwa 40 % weniger Sätze. Die Empfehlungen sind schon angepasst.'));
-    if (typ === 'spielwoche') wurzel.append(el('div', { class: 'banner gelb' }, 'Spielwoche: Beintraining am Mittwoch bewusst leicht (Gewicht halten, weniger Sätze).'));
-    if (typ === 'einstieg') wurzel.append(el('div', { class: 'banner blau' }, 'Einstiegswoche: Such dir Gewichte, mit denen du sauber arbeitest. Gib einfach das Gewicht an, mit dem du die Ziel-Wiederholungen geschafft hast.'));
+    if (typ === 'deload') wurzel.append(el('div', { class: 'banner gelb' }, 'Deload: Gewichte halten, ca. 40 % weniger Sätze.'));
+    if (typ === 'spielwoche') wurzel.append(el('div', { class: 'banner gelb' }, 'Spielwoche: Mittwoch Beine leicht (Gewicht halten, weniger Sätze).'));
+    if (typ === 'einstieg') wurzel.append(el('div', { class: 'banner blau' }, 'Einstieg: Wähle Gewichte, mit denen du sauber arbeitest (2–3 Wdh. in Reserve).'));
 
     const wt = L.wochentag(ui.datum);
     if ([0, 2, 3].includes(wt)) {
@@ -208,7 +208,7 @@
     const wert = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Wert' });
     const datum = el('input', { type: 'date', value: heute });
     return el('div', { class: 'karte' }, el('h2', {}, 'Körperwerte eintragen'),
-      el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Höhe des Bauchnabels (entspannt, ausgeatmet), Hals unter dem Kehlkopf.'),
+      el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Nabelhöhe, Hals unter dem Kehlkopf.'),
       el('label', {}, 'Messwert'), art, el('label', {}, 'Wert'), wert, el('label', {}, 'Datum'), datum,
       el('button', {
         class: 'knopf voll', onclick: () => {
@@ -259,14 +259,20 @@
       else zeigen();
     };
 
+    if (!ui.planOffen) {
+      return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
+        el('div', { class: 'leise' }, (eigen ? 'Eigener Plan' : 'Standardplan') + ' · ' + UEB.length + ' Übungen'),
+        el('button', { class: 'knopf leise voll', onclick: () => { ui.planOffen = true; render(); } }, 'Plan ändern'));
+    }
     return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
       el('div', { class: 'leise' }, eigen ? 'Eigener Plan aktiv (' + UEB.length + ' Übungen).' : 'Standardplan aktiv (' + UEB.length + ' Übungen).'),
-      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Ändern ohne Programmieren: „Vorlage kopieren“, in irgendeinen Chat (auch kostenlos) einfügen, Änderungswunsch eintragen, die Antwort hier einfügen und prüfen lassen.'),
+      el('div', { class: 'leise', style: 'margin-top:6px' }, 'Vorlage in einen Chat einfügen, Wunsch eintragen, Antwort hier einfügen.'),
       el('button', { class: 'knopf voll', onclick: () => kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Vorlage für Chat kopieren'),
       el('button', { class: 'knopf leise voll', onclick: () => herunterladen('uebungen-' + heute + '.json', L.planAlsText(UEB) + '\n') }, 'Plan als Datei exportieren (JSON)'),
       el('label', {}, 'Neuen Plan einfügen'), feld,
       el('button', { class: 'knopf leise voll', onclick: () => { ui.planText = feld.value; ui.planPruefung = L.planPruefen(feld.value); render(); } }, 'Prüfen'),
       aus,
+      el('button', { class: 'text', onclick: () => { ui.planOffen = false; ui.planPruefung = null; render(); } }, 'Schließen'),
       eigen ? el('button', { class: 'knopf rot voll', onclick: () => { setzen(null); ui.meldung = 'Standardplan wiederhergestellt.'; render(); } }, 'Standardplan wiederherstellen') : null);
   }
 
@@ -314,16 +320,15 @@
     const alter = S.sicherung ? Math.floor((Date.parse(heute) - Date.parse(S.sicherung)) / 86400000) : null;
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Sicherung'),
       el('div', { class: 'leise' }, S.sicherung ? 'Letzte Sicherung: ' + datumKurz(S.sicherung) + ' (' + alter + ' Tage her)' : 'Noch nie gesichert.'),
-      (S.rows.length && (alter === null || alter > 7)) ? el('div', { class: 'banner gelb' }, 'Bitte sichern: Exportiere deine Daten einmal pro Woche.') : null,
+      (S.rows.length && (alter === null || alter > 7)) ? el('div', { class: 'banner gelb' }, 'Bitte sichern (1× pro Woche).') : null,
       el('button', { class: 'knopf voll', onclick: () => { herunterladen('log-' + heute + '.csv', L.zuCsv(S.rows)); S.sicherung = heute; speichern(); render(); } }, 'Daten exportieren (CSV)'),
       el('button', { class: 'knopf leise voll', onclick: () => datei.click() }, 'CSV importieren'), datei,
-      el('div', { class: 'leise', style: 'margin-top:8px' },
-        'Die CSV hat dasselbe Format wie log.csv im Repository. Zum Auswerten mit dem Skript als log.csv speichern.')));
+      null));
 
     wurzel.append(planBereich());
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'iPhone: wichtig'),
-      el('div', { class: 'leise' }, 'Öffne die Seite in Safari, tippe auf „Teilen“ und dann „Zum Home-Bildschirm“. Nur so löscht iOS deine Daten nicht nach ca. 7 Tagen ohne Nutzung. Exportiere trotzdem regelmäßig.')));
+      el('div', { class: 'leise' }, 'Safari → Teilen → „Zum Home-Bildschirm“, sonst löscht iOS Daten nach ca. 7 Tagen.')));
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Alle Daten löschen'),
       el('button', { class: 'knopf rot voll', onclick: () => {
