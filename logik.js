@@ -548,7 +548,7 @@
     const namen = new Set(uebungen.map((u) => u.name));
     const ausdauer = new Set(SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'ausdauer' && E.module[id]).map((id) => SPORTARTEN[id].uebung));
     if (tagRows.some((r) => namen.has(r.uebung) || ausdauer.has(r.uebung))) return { farbe: 'gruen', volley };
-    if (datum < E.start) return { farbe: 'leer', volley };
+    if (datum < E.start) return { farbe: volley === 'Spiel' ? 'blau' : volley === 'Training' ? 'training' : 'leer', volley };   // eingetragene Einheiten zählen auch vor dem Start
     const spiel = volley === 'Spiel' || (aktiv.length > 0 && (spiele || []).some((s) => s.datum === datum));
     const training = volley === 'Training' || mannschaftTageIdx().includes(wochentag(datum));
     const geplant = ausdauerTageIdx().includes(wochentag(datum));
