@@ -89,23 +89,32 @@
     const id = cfg.name + datum;
     const karte = el('div', { class: 'karte' + (gespeichert.length ? ' fertig' : '') });
     const neu = () => karte.replaceWith(uebungKarte(cfg, datum));
+    const koerper = cfg.schritt_kg === null; // Körpergewichtsübung ohne kg-Steigerung (Dead Bug, Box Jumps, Drop-Landings)
 
     karte.append(el('div', { class: 'zeile spreizen' },
       el('h2', {}, cfg.name),
-      el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
+      koerper && emp.status !== 'deload' ? null : el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
     const paar = paarFuer(cfg.name);
     const anderes = paar ? paar.find((n) => n !== cfg.name) : null;
     karte.append(el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh),
       paar ? el('button', { class: 'tausch', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } }, '⇄ ' + anderes) : null));
-    karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
-    if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
+    if (koerper) {
+      karte.append(el('div', { class: 'gewicht' }, 'Körpergewicht'));
+      if (!gespeichert.length) karte.append(el('div', { class: 'leise' }, 'Steigere über saubere Technik, Tempo oder Höhe und halte es in der Notiz fest (z. B. Box 60 cm).'));
+    } else {
+      karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
+      if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
+    }
 
     if (gespeichert.length) {
       const reps = gespeichert.map((r) => r.reps).join('/');
-      karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', gewichtText(cfg, gespeichert[0].gewicht), ' × ', reps));
-      const nach = L.empfehlung(cfg, L.verlaufFuer(S.rows, cfg.name), L.addTage(datum, 7));
-      karte.append(el('div', { class: 'leise' }, 'Nächstes Mal: ', nach.gewicht === null ? '–' : gewichtText(cfg, nach.gewicht),
-        nach.status === 'deload' ? ' (Deload-Woche)' : ''));
+      if (koerper) karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', reps, ' Wdh.'));
+      else {
+        karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', gewichtText(cfg, gespeichert[0].gewicht), ' × ', reps));
+        const nach = L.empfehlung(cfg, L.verlaufFuer(S.rows, cfg.name), L.addTage(datum, 7));
+        karte.append(el('div', { class: 'leise' }, 'Nächstes Mal: ', nach.gewicht === null ? '–' : gewichtText(cfg, nach.gewicht),
+          nach.status === 'deload' ? ' (Deload-Woche)' : ''));
+      }
       if (gespeichert.some((r) => L.schmerz(r.notiz))) {
         karte.append(el('div', { class: 'banner rot' },
           'Schmerz notiert: nicht steigern und Belastung anpassen. Sag es deinem Coach. Bei Knie-/Gelenkschmerz, Schwellung, Instabilität oder wenn es länger als eine Woche anhält: Arzt oder Physio.'));
@@ -122,20 +131,24 @@
     const anzahl = Math.max(emp.saetze, gespeichert.length);
     const zeilen = [];
     const satzZeile = (i, alt) => {
-      const g = el('input', { type: 'text', inputmode: 'decimal', placeholder: emp.gewicht === null ? 'kg' : fmt(L.anzeigeWert(cfg, emp.gewicht)), value: alt ? String(L.anzeigeWert(cfg, alt.gewicht)).replace('.', ',') : '', 'aria-label': 'Gewicht Satz ' + (i + 1) });
+      const g = koerper ? null : el('input', { type: 'text', inputmode: 'decimal', placeholder: emp.gewicht === null ? 'kg' : fmt(L.anzeigeWert(cfg, emp.gewicht)), value: alt ? String(L.anzeigeWert(cfg, alt.gewicht)).replace('.', ',') : '', 'aria-label': 'Gewicht Satz ' + (i + 1) });
       const r = el('input', { type: 'text', inputmode: 'numeric', placeholder: String(cfg.wdh_max), value: alt && alt.reps !== null ? String(alt.reps) : '', 'aria-label': 'Wiederholungen Satz ' + (i + 1) });
       const p = el('select', { 'aria-label': 'RPE Satz ' + (i + 1) }, el('option', { value: '' }, 'RPE'),
         [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((x) => el('option', { value: x, selected: alt && alt.rpe === x }, fmt(x))));
-      const z = el('div', { class: 'satz' }, el('span', { class: 'nr' }, i + 1), g, r, p);
+      const z = el('div', { class: 'satz' + (koerper ? ' ohne' : '') }, el('span', { class: 'nr' }, i + 1), g, r, p);
       zeilen.push({ g, r, p });
       return z;
     };
     const liste = el('div', {});
     for (let i = 0; i < anzahl; i++) liste.append(satzZeile(i, gespeichert[i]));
 
-    const schnell = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: emp.gewicht === null ? '' : String(L.anzeigeWert(cfg, emp.gewicht)).replace('.', ',') });
+    const schnell = koerper ? null : el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: emp.gewicht === null ? '' : String(L.anzeigeWert(cfg, emp.gewicht)).replace('.', ',') });
     if (cfg.unterstuetzt) panel.append(el('div', { class: 'banner blau' }, 'Maschine: Unterstützung in kg eintragen (0 = ohne Hilfe, Zusatzlast mit Minus, z. B. -2,5). Weniger Unterstützung = Fortschritt.'));
-    panel.append(
+    if (koerper) {
+      panel.append(el('button', { class: 'knopf voll', onclick: () => { zeilen.forEach((z) => { z.r.value = String(cfg.wdh_max); }); } }, 'Alle Sätze wie geplant'),
+        el('label', {}, 'Oder pro Satz: Wiederholungen · RPE (optional)'), liste,
+        el('button', { class: 'text', onclick: () => { const i = zeilen.length; liste.append(satzZeile(i, null)); } }, '+ Satz'));
+    } else panel.append(
       el('label', {}, cfg.unterstuetzt ? 'Schnell: Unterstützung angeben, alle Sätze wie geplant geschafft' : 'Schnell: Gewicht angeben, alle Sätze wie geplant geschafft'),
       el('div', { class: 'zeile' }, schnell,
         el('button', {
@@ -154,7 +167,7 @@
       class: 'knopf voll', onclick: () => {
         const neue = []; let problem = '';
         zeilen.forEach((z) => {
-          const reps = zahl(z.r.value); let g = zahl(z.g.value);
+          const reps = zahl(z.r.value); let g = koerper ? null : zahl(z.g.value);
           if (reps === null && g === null) return;           // leere Zeile
           if (reps === null) { problem = 'Bei einem Satz fehlen die Wiederholungen.'; return; }
           if (g === null) { if (cfg.schritt_kg === null || emp.gewicht === 0) g = 0; else { problem = 'Bei einem Satz fehlt das Gewicht.'; return; } }
@@ -404,7 +417,7 @@
   }
 
   function uebungsListe() {
-    const namen = UEB.map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
+    const namen = UEB.filter((x) => x.schritt_kg !== null).map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
     if (!namen.length) return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Sobald du etwas einträgst, erscheinen hier deine Übungen mit Kurve.'));
     return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Tippe auf eine Übung für die Kurve.'),
       namen.map((n) => {
@@ -428,9 +441,7 @@
     if (d.cfg) {
       karte.append(el('div', { class: 'leise' }, d.cfg.unterstuetzt
         ? 'Wert = geschätztes Maximalgewicht aus Körpergewicht minus Unterstützung und Wiederholungen (bester Satz). Weniger Hilfe = höhere Kurve.'
-        : (d.cfg.schritt_kg === null
-          ? 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Ohne Zusatzgewicht zählen die Wiederholungen. Bei solchen Übungen nur grob vergleichbar.'
-          : 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Mehr Wiederholungen oder mehr Gewicht lassen die Kurve steigen.')));
+        : 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Mehr Wiederholungen oder mehr Gewicht lassen die Kurve steigen.'));
     }
     karte.append(diagramm(d.punkte));
     const erster = d.punkte[0].wert; const letzter = d.punkte[d.punkte.length - 1].wert;
@@ -471,7 +482,7 @@
         const nach = {};
         trainings.filter((r) => r.datum === d).forEach((r) => { (nach[r.uebung] = nach[r.uebung] || []).push(r); });
         return el('div', {}, el('b', {}, datumKurz(d)), el('ul', { class: 'einfach' }, Object.keys(nach).map((n) =>
-          el('li', {}, n + ': ' + gewichtText(UEB.find((u) => u.name === n), Math.max(...nach[n].map((r) => r.gewicht))) + ' × ' + nach[n].map((r) => r.reps).join('/')))));
+          el('li', {}, n + ': ' + (UEB.find((u) => u.name === n).schritt_kg === null ? '' : gewichtText(UEB.find((u) => u.name === n), Math.max(...nach[n].map((r) => r.gewicht))) + ' × ') + nach[n].map((r) => r.reps).join('/') + (UEB.find((u) => u.name === n).schritt_kg === null ? ' Wdh.' : '')))));
       })));
     }
 
