@@ -967,7 +967,12 @@
     return { rate, deltaKcal: 0, text: 'Trend ' + fmt(rate) + ' %/Woche passt zum Ziel. Kalorien so lassen.' };
   }
 
+  // Haptik: Vibrationsmuster in Millisekunden je Art (kurz = Bestätigung, doppelt = Löschen)
+  const HAPTIK = { leicht: [8], ok: [14], doppelt: [14, 60, 14] };
+  function haptikMuster(art) { return (HAPTIK[art] || HAPTIK.leicht).slice(); }
+
   return {
+    haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,

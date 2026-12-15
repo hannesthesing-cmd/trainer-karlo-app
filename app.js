@@ -35,17 +35,37 @@
         const p = Array.isArray(s.plan) && s.plan.length ? L.planPruefen(s.plan) : null;
         // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
         const alt = s.eingerichtet === true || s.rows.length > 0 || !!s.einstellungen || !!s.plan;
-        return { rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
+        return { haptik: s.haptik !== false, rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
           einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, eingerichtet: alt };
       }
     } catch (e) { /* kaputt oder nicht verfügbar: leer starten */ }
-    return { rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false };
+    return { haptik: true, rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false };
   }
   let speicherOk = true;
   function speichern() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); speicherOk = true; } catch (e) { speicherOk = false; }
   }
   const S = laden();
+  // ---------- Haptik ----------
+  // Android: navigator.vibrate. iPhone (Safari 17.4+): ein unsichtbarer Schalter, der beim Umlegen ein Klicken spürbar macht.
+  // Ohne beides passiert nichts. Aufruf nur direkt aus einem Tipp.
+  const hapSchalter = document.createElement('label');
+  hapSchalter.setAttribute('aria-hidden', 'true');
+  hapSchalter.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
+  const hapBox = document.createElement('input');
+  hapBox.type = 'checkbox'; hapBox.setAttribute('switch', ''); hapBox.tabIndex = -1;
+  hapSchalter.append(hapBox);
+  document.body.append(hapSchalter);
+  document.addEventListener('touchstart', () => {}, { passive: true }); // damit :active auf dem iPhone sofort greift
+  function haptik(art) {
+    if (S.haptik === false) return;
+    try {
+      const m = L.haptikMuster(art);
+      if (navigator.vibrate) { navigator.vibrate(m); return; }
+      let t = 0;
+      m.forEach((ms, i) => { if (i % 2 === 0) { if (t === 0) hapSchalter.click(); else setTimeout(() => hapSchalter.click(), t); } t += ms; });
+    } catch (e) { /* kein Haptik-Support: egal */ }
+  }
   if (S.plan) UEB = S.plan;
   L.setzeEinstellungen(S.einstellungen);
   const heute = L.heuteIso();
@@ -168,7 +188,7 @@
       value: gespeichert.length && gespeichert[0].gewicht > 0 ? String(gespeichert[0].gewicht).replace('.', ',') : (hoeheLetzte ? String(hoeheLetzte).replace('.', ',') : '') }) : null;
     if (koerper) {
       if (hoehe) panel.append(el('label', {}, 'Höhe der Box in cm (für alle Sätze)'), hoehe);
-      panel.append(el('button', { class: 'knopf voll', onclick: () => { zeilen.forEach((z) => { z.r.value = String(cfg.wdh_max); }); } }, 'Alle Sätze wie geplant'),
+      panel.append(el('button', { class: 'knopf voll', onclick: () => { zeilen.forEach((z) => { z.r.value = String(cfg.wdh_max); }); haptik('leicht'); } }, 'Alle Sätze wie geplant'),
         el('label', {}, 'Oder pro Satz: Wiederholungen · RPE (optional)'), liste,
         el('button', { class: 'text', onclick: () => { const i = zeilen.length; liste.append(satzZeile(i, null)); } }, '+ Satz'));
     } else panel.append(
@@ -179,6 +199,7 @@
             const g = zahl(schnell.value);
             if (g === null) { schnell.focus(); return; }
             zeilen.forEach((z) => { z.g.value = String(g).replace('.', ','); z.r.value = String(cfg.wdh_max); });
+            haptik('leicht');
           },
         }, 'Übernehmen')),
       el('label', {}, 'Oder pro Satz: Gewicht · Wiederholungen · RPE (optional)'), liste,
@@ -201,7 +222,7 @@
         if (problem || !neue.length) { fehler.hidden = false; fehler.textContent = problem || 'Trage mindestens einen Satz ein.'; return; }
         neue[0].notiz = notiz.value.trim();
         S.rows = S.rows.filter((r) => !(r.uebung === cfg.name && r.datum === datum)).concat(neue);
-        speichern(); ui.offen[id] = false; neu();
+        speichern(); haptik('ok'); ui.offen[id] = false; neu();
       },
     }, 'Speichern'));
     karte.append(panel);
@@ -314,12 +335,12 @@
         const d = datum.value || heute;
         S.rows = S.rows.filter((r) => !(r.datum === d && namen.includes(r.uebung)))
           .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: ui.mArt === 'Spiel' && ui.mGegner ? ui.mGegner.value.trim() : '' });
-        speichern(); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
+        speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
       } }, 'Speichern'),
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', '')),
         el('td', { style: 'text-align:right' }, el('button', { class: 'text', 'aria-label': 'Eintrag entfernen', onclick: () => {
-          S.rows = S.rows.filter((x) => x !== r); speichern(); render();
+          S.rows = S.rows.filter((x) => x !== r); speichern(); haptik('doppelt'); render();
         } }, 'Entfernen'))))) : null));
 
     warmupKarten(id).forEach((k) => wurzel.append(k));
@@ -361,7 +382,7 @@
         if (!m || m <= 0 || !k || k <= 0 || !datum.value) { fehler.hidden = false; fehler.textContent = 'Bitte Dauer in Minuten und Strecke in km angeben (beides größer als 0).'; return; }
         const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
         S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
-        speichern(); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
+        speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
       } }, 'Speichern')));
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
@@ -382,7 +403,7 @@
         alle.slice(-8).reverse().map((x) => el('div', { style: 'margin:8px 0' },
           el('div', { class: 'zeile spreizen' }, el('b', {}, datumKurz(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.'),
             el('button', { class: 'text', 'aria-label': 'Einheit entfernen', onclick: () => {
-              S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); render();
+              S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); haptik('doppelt'); render();
             } }, 'Entfernen')),
           el('div', { class: 'leise' }, L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
     } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
@@ -415,7 +436,7 @@
           const w = zahl(wert.value);
           if (w === null || !datum.value) { wert.focus(); return; }
           S.rows = S.rows.filter((r) => !(r.uebung === art.value && r.datum === datum.value)).concat({ datum: datum.value, uebung: art.value, satz: 1, gewicht: w, reps: null, rpe: null, notiz: '' });
-          speichern(); rerender();
+          speichern(); haptik('ok'); rerender();
         },
       }, 'Speichern'));
   }
@@ -953,6 +974,10 @@
       el('label', {}, 'Start (wird auf den Montag der Woche gesetzt)'), start,
       el('label', {}, 'Deload-Woche (weniger Sätze, Gewichte halten)'), takt));
 
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Haptik'),
+      schalter('Vibration beim Speichern und Entfernen', S.haptik !== false, (v) => { S.haptik = v; speichern(); haptik('ok'); }),
+      el('div', { class: 'leise' }, 'Android vibriert. Auf dem iPhone geht es nur ab iOS 17.4 in Safari und als Kniff, ohne Garantie. Das Aufleuchten beim Antippen bleibt immer.')));
+
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Profil'),
       el('div', { class: 'leise' }, 'Alles auf einmal einrichten (oder sichern): Prompt kopieren, im Chat beantworten, JSON einfügen. Du findest das im Reiter Verlauf unter „Plan oder Profil ändern“.'),
       el('button', { class: 'knopf leise voll', onclick: () => { ui.tab = 'verlauf'; ui.planOffen = true; render(); window.scrollTo(0, 0); } }, 'Profil importieren oder exportieren')));
@@ -984,7 +1009,7 @@
     const inhalt = document.getElementById('inhalt');
     inhalt.replaceChildren(tab[3]());
     document.getElementById('nav').replaceChildren(...TABS.map((t) => el('button', {
-      class: t[0] === ui.tab ? 'aktiv' : '', onclick: () => { ui.tab = t[0]; ui.meldung = ''; render(); window.scrollTo(0, 0); },
+      class: t[0] === ui.tab ? 'aktiv' : '', onclick: () => { haptik('leicht'); ui.tab = t[0]; ui.meldung = ''; render(); window.scrollTo(0, 0); },
     }, el('b', {}, icon(t[1])), t[2])));
   }
   render();
