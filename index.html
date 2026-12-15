@@ -118,6 +118,9 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { padding: 6px 4px; border-bottom: 1px solid var(--linie); text-align: left; }
 .fertig { border-color: var(--gruen); }
 [hidden] { display: none !important; }
+.kopf h2 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kopf .ergebnis { flex: 0 1 auto; max-width: 60%; min-width: 0; white-space: normal; }
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: center; }
 /* Rückmeldung beim Antippen: Knöpfe drücken sich ein, Felder leuchten im Akzent */
 html { -webkit-tap-highlight-color: transparent; }
 button, .chip, .tag, .listenzeile, .kopf, .schalter { touch-action: manipulation; }
