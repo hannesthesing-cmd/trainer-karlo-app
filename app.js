@@ -47,24 +47,13 @@
   }
   const S = laden();
   // ---------- Haptik ----------
-  // Android: navigator.vibrate. iPhone (Safari 17.4+): ein unsichtbarer Schalter, der beim Umlegen ein Klicken spürbar macht.
-  // Ohne beides passiert nichts. Aufruf nur direkt aus einem Tipp.
-  const hapSchalter = document.createElement('label');
-  hapSchalter.setAttribute('aria-hidden', 'true');
-  hapSchalter.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
-  const hapBox = document.createElement('input');
-  hapBox.type = 'checkbox'; hapBox.setAttribute('switch', ''); hapBox.tabIndex = -1;
-  hapSchalter.append(hapBox);
-  document.body.append(hapSchalter);
+  // Vibration gibt es nur, wo der Browser sie kann (Android). Safari auf dem iPhone kann es nicht:
+  // dort bleibt es bei der sichtbaren Rückmeldung (Eindrücken, Aufleuchten) aus dem Stylesheet.
+  const kannVibrieren = typeof navigator.vibrate === 'function';
   document.addEventListener('touchstart', () => {}, { passive: true }); // damit :active auf dem iPhone sofort greift
   function haptik(art) {
-    if (S.haptik === false) return;
-    try {
-      const m = L.haptikMuster(art);
-      if (navigator.vibrate) { navigator.vibrate(m); return; }
-      let t = 0;
-      m.forEach((ms, i) => { if (i % 2 === 0) { if (t === 0) hapSchalter.click(); else setTimeout(() => hapSchalter.click(), t); } t += ms; });
-    } catch (e) { /* kein Haptik-Support: egal */ }
+    if (S.haptik === false || !kannVibrieren) return;
+    try { navigator.vibrate(L.haptikMuster(art)); } catch (e) { /* egal */ }
   }
   if (S.plan) UEB = S.plan;
   L.setzeEinstellungen(S.einstellungen);
@@ -974,9 +963,9 @@
       el('label', {}, 'Start (wird auf den Montag der Woche gesetzt)'), start,
       el('label', {}, 'Deload-Woche (weniger Sätze, Gewichte halten)'), takt));
 
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Haptik'),
+    if (kannVibrieren) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Vibration'),
       schalter('Vibration beim Speichern und Entfernen', S.haptik !== false, (v) => { S.haptik = v; speichern(); haptik('ok'); }),
-      el('div', { class: 'leise' }, 'Android vibriert. Auf dem iPhone geht es nur ab iOS 17.4 in Safari und als Kniff, ohne Garantie. Das Aufleuchten beim Antippen bleibt immer.')));
+      el('div', { class: 'leise' }, 'Das Aufleuchten und Eindrücken beim Antippen bleibt immer an.')));
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Profil'),
       el('div', { class: 'leise' }, 'Alles auf einmal einrichten (oder sichern): Prompt kopieren, im Chat beantworten, JSON einfügen. Du findest das im Reiter Verlauf unter „Plan oder Profil ändern“.'),
