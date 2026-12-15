@@ -28,23 +28,57 @@
   }
 
   // ---------- Speicher ----------
+  let speicherOk = true; let speicherGrund = ''; let ladeHinweis = '';
+  const leererStand = () => ({ haptik: true, rows: [], zurueckgestellt: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false });
+  /** Kopie von unlesbarem Speicherinhalt, damit der erste Speichervorgang ihn nicht überschreibt */
+  function defektSichern(roh) {
+    try { localStorage.setItem(KEY + '-defekt', roh); } catch (e) { /* egal */ }
+    ladeHinweis = 'Die gespeicherten Daten waren nicht lesbar. Die App startet leer. Der alte Inhalt bleibt als Kopie im Browser erhalten (Schlüssel „' + KEY + '-defekt“).';
+  }
   function laden() {
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && Array.isArray(s.rows)) {
-        const p = Array.isArray(s.plan) && s.plan.length ? L.planPruefen(s.plan) : null;
-        // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
-        const alt = s.eingerichtet === true || s.rows.length > 0 || !!s.einstellungen || !!s.plan;
-        return { haptik: s.haptik !== false, rows: s.rows, profil: s.profil || {}, sicherung: s.sicherung || null, plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
-          einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, eingerichtet: alt };
-      }
-    } catch (e) { /* kaputt oder nicht verfügbar: leer starten */ }
-    return { haptik: true, rows: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false };
+    let roh = null;
+    try { roh = localStorage.getItem(KEY); } catch (e) { return leererStand(); }   // Speicher gesperrt: leer starten (Warnung kommt beim Speichern)
+    if (roh === null || roh === '' || roh.trim() === 'null') return leererStand();
+    let s = null;
+    try { s = JSON.parse(roh); } catch (e) { defektSichern(roh); return leererStand(); }
+    if (!s || typeof s !== 'object' || !Array.isArray(s.rows)) { defektSichern(roh); return leererStand(); }
+    const t = L.zeilenTrennen(s.rows);   // Unbrauchbare Zeilen (falsches Datum, Texte statt Zahlen) nicht benutzen, aber behalten
+    const zurueck = (Array.isArray(s.zurueckgestellt) ? s.zurueckgestellt : []).concat(t.schlecht);
+    const p = Array.isArray(s.plan) && s.plan.length ? L.planPruefen(s.plan) : null;
+    if (p && !p.plan) {   // Plan verletzt die Regeln (z. B. reservierter Name): nicht laden, aber Kopie behalten und sagen, warum
+      try { localStorage.setItem(KEY + '-plan-defekt', JSON.stringify(s.plan)); } catch (e) { /* egal */ }
+      ladeHinweis = (ladeHinweis ? ladeHinweis + ' ' : '') + 'Dein gespeicherter Trainingsplan ist ungültig (' + p.fehler[0] + ') und wurde nicht geladen. Eine Kopie bleibt im Browser erhalten. Importiere den Plan neu im Reiter Verlauf.';
+    }
+    // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
+    const alt = s.eingerichtet === true || t.gut.length > 0 || zurueck.length > 0 || !!s.einstellungen || !!s.plan;
+    return { haptik: s.haptik !== false, rows: t.gut, zurueckgestellt: zurueck, profil: s.profil && typeof s.profil === 'object' ? s.profil : {}, sicherung: s.sicherung || null,
+      plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
+      einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, eingerichtet: alt };
   }
-  let speicherOk = true;
+  /** Warnung ganz oben im aktuellen Reiter: Speichern gescheitert oder Hinweis vom Laden */
+  function speicherBanner() {
+    const inhalt = document.getElementById('inhalt'); if (!inhalt) return;
+    let b = document.getElementById('speicherwarnung');
+    const text = !speicherOk
+      ? 'Achtung: Das Speichern hat nicht geklappt (' + speicherGrund + '). Deine letzten Eingaben gehen verloren, sobald du die App schließt. Exportiere deine Daten im Reiter Verlauf.'
+      : ladeHinweis;
+    if (!text) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'speicherwarnung'; b.setAttribute('role', 'alert'); inhalt.prepend(b); }
+    b.className = 'banner ' + (speicherOk ? 'gelb' : 'rot'); b.textContent = text;
+  }
+  /** Schreibt alles in den Browserspeicher. -> true, wenn es geklappt hat; sonst erscheint die Warnung in jedem Reiter */
   function speichern() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); speicherOk = true; } catch (e) { speicherOk = false; }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); speicherOk = true; speicherGrund = ''; ladeHinweis = ''; }
+    catch (e) {
+      speicherOk = false;
+      speicherGrund = e && e.name === 'QuotaExceededError' ? 'der Speicher des Browsers ist voll' : 'der Browser erlaubt hier kein Speichern, z. B. im privaten Modus';
+    }
+    speicherBanner();
+    return speicherOk;
   }
+  // Gleich beim Start prüfen, ob Speichern überhaupt geht (privater Modus), damit die Warnung nicht erst nach dem ersten Eintrag kommt
+  try { localStorage.setItem(KEY + '-probe', '1'); localStorage.removeItem(KEY + '-probe'); }
+  catch (e) { speicherOk = false; speicherGrund = e && e.name === 'QuotaExceededError' ? 'der Speicher des Browsers ist voll' : 'der Browser erlaubt hier kein Speichern, z. B. im privaten Modus'; }
   const S = laden();
   // ---------- Haptik ----------
   // Vibration gibt es nur, wo der Browser sie kann (Android). Safari auf dem iPhone kann es nicht:
@@ -78,9 +112,22 @@
     kinder.flat().forEach((k) => { if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k))); });
     return e;
   }
-  const zahl = (s) => { const t = String(s).trim().replace(',', '.'); return t === '' || isNaN(Number(t)) ? null : Number(t); };
+  const zahl = (s) => { const r = L.leseZahl(s); return r.wert === undefined ? null : r.wert; };   // null = leer oder keine Zahl
+  /** Vor dem Speichern prüfen: Fehler blockieren, Warnungen brauchen ein zweites Tippen auf „Trotzdem speichern“.
+      Gibt eine Funktion zurück: (fehlerListe, warnListe) -> true, wenn gespeichert werden darf. */
+  function torFuer(box, knopf, normalText) {
+    let bestaetigt = '';
+    return (fehlerListe, warnListe) => {
+      const zeige = (klasse, text) => { box.hidden = false; box.className = 'banner ' + klasse; box.textContent = text; };
+      if (fehlerListe.length) { bestaetigt = ''; knopf.textContent = normalText; zeige('rot', fehlerListe.join(' ')); return false; }
+      const w = warnListe.join(' ');
+      if (w && bestaetigt !== w) { bestaetigt = w; knopf.textContent = 'Trotzdem speichern'; zeige('gelb', w + ' Stimmt das? Dann tippe auf „Trotzdem speichern“.'); return false; }
+      box.hidden = true; return true;
+    };
+  }
   const fmt = L.fmt;
   const datumKurz = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.';
+  const datumMitJahr = (d) => datumKurz(d) + (d.slice(0, 4) === heute.slice(0, 4) ? '' : d.slice(0, 4));   // Jahr nur, wenn es nicht das laufende ist
   const kw = (d) => {
     const t = new Date(Date.parse(d + 'T00:00:00Z')); t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
     const j = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
@@ -118,7 +165,7 @@
       ? (koerper ? gespeichert.map((r) => r.reps).join('/') + ' Wdh.' + (mitHoehe && gespeichert[0].gewicht > 0 ? ' · ' + fmt(gespeichert[0].gewicht) + ' cm' : '') : gewichtText(cfg, gespeichert[0].gewicht) + ' × ' + gespeichert.map((r) => r.reps).join('/')) : '';
     const kopf = gespeichert.length && !ui.offen[id]
       ? el('button', { class: 'kopf', 'aria-expanded': String(!zu), onclick: () => { ui.auf[id] = !ui.auf[id]; neu(); } },
-        el('h2', {}, cfg.name), el('span', { class: 'ergebnis' }, '✓ ', ergebnis, el('span', { class: 'pfeil' }, zu ? '▾' : '▴')))
+        el('h2', {}, cfg.name), el('span', { class: 'ergebnis' }, speicherOk ? '✓ ' : '⚠ nicht gespeichert · ', ergebnis, el('span', { class: 'pfeil' }, zu ? '▾' : '▴')))
       : el('div', { class: 'zeile spreizen' }, el('h2', {}, cfg.name),
         koerper && emp.status !== 'deload' ? null : el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status]));
     karte.append(kopf);
@@ -185,9 +232,11 @@
       el('div', { class: 'zeile' }, schnell,
         el('button', {
           class: 'knopf', onclick: () => {
-            const g = zahl(schnell.value);
-            if (g === null) { schnell.focus(); return; }
-            zeilen.forEach((z) => { z.g.value = String(g).replace('.', ','); z.r.value = String(cfg.wdh_max); });
+            const r = L.leseZahl(schnell.value);
+            const p = r.wert === undefined ? { fehler: r.fehler || 'Bitte ein Gewicht eingeben.' } : L.pruefeGewicht(r.wert, { unterstuetzt: !!cfg.unterstuetzt });
+            if (p.fehler) { fehler.hidden = false; fehler.className = 'banner rot'; fehler.textContent = p.fehler; schnell.focus(); return; }
+            fehler.hidden = true;
+            zeilen.forEach((z) => { z.g.value = String(r.wert).replace('.', ','); z.r.value = String(cfg.wdh_max); });
             haptik('leicht');
           },
         }, 'Übernehmen')),
@@ -195,25 +244,47 @@
       el('button', { class: 'text', onclick: () => { const i = zeilen.length; liste.append(satzZeile(i, null)); } }, '+ Satz'));
     const notiz = el('textarea', { rows: 2, placeholder: 'Notiz (z. B. Knie ok, Technik unsauber, Schmerz …)', value: (gespeichert[0] && gespeichert[0].notiz) || '' });
     const fehler = el('div', { class: 'banner rot', hidden: true });
+    const speicherKnopf = el('button', { class: 'knopf voll' }, 'Speichern');
+    const tor = torFuer(fehler, speicherKnopf, 'Speichern');
     panel.append(el('label', {}, 'Notiz'), notiz, fehler);
-    panel.append(el('button', {
-      class: 'knopf voll', onclick: () => {
-        const neue = []; let problem = '';
-        zeilen.forEach((z) => {
-          const reps = zahl(z.r.value); let g = koerper ? null : zahl(z.g.value);
-          if (reps === null && g === null) return;           // leere Zeile
-          if (reps === null) { problem = 'Bei einem Satz fehlen die Wiederholungen.'; return; }
-          if (g === null && hoehe) g = zahl(hoehe.value);
-          if (g === null) { if (cfg.schritt_kg === null || emp.gewicht === 0) g = 0; else { problem = 'Bei einem Satz fehlt das Gewicht.'; return; } }
-          neue.push({ datum, uebung: cfg.name, satz: neue.length + 1, gewicht: L.speicherWert(cfg, g), reps: Math.round(reps),
-            rpe: z.p.value === '' ? null : Number(z.p.value), notiz: '' });
-        });
-        if (problem || !neue.length) { fehler.hidden = false; fehler.textContent = problem || 'Trage mindestens einen Satz ein.'; return; }
-        neue[0].notiz = notiz.value.trim();
-        S.rows = S.rows.filter((r) => !(r.uebung === cfg.name && r.datum === datum)).concat(neue);
-        speichern(); haptik('ok'); ui.offen[id] = false; neu();
-      },
-    }, 'Speichern'));
+    speicherKnopf.addEventListener('click', () => {
+      // Bisheriger Bestwert (aus früheren Einheiten), für die Warnung bei auffällig hohen Gewichten
+      const bisherMax = Math.max(0, ...verlauf.filter((v) => v.datum !== datum).flatMap((v) => v.saetze.map((x) => x.gewicht)).filter((x) => typeof x === 'number' && isFinite(x)));
+      const neue = []; const f = []; const w = [];
+      const hoeheR = hoehe ? L.leseZahl(hoehe.value) : { leer: true };
+      if (hoeheR.fehler) f.push('Höhe: ' + hoeheR.fehler);
+      else if (hoeheR.wert !== undefined && (hoeheR.wert < 10 || hoeheR.wert > 200)) f.push('Die Höhe der Box muss zwischen 10 und 200 cm liegen (eingegeben: ' + fmt(hoeheR.wert) + ').');
+      zeilen.forEach((z, i) => {
+        const nr = 'Satz ' + (i + 1) + ': ';
+        const gR = z.g ? L.leseZahl(z.g.value) : { leer: true };
+        const rR = L.leseZahl(z.r.value);
+        if (gR.fehler) { f.push(nr + 'Gewicht: ' + gR.fehler); return; }
+        if (rR.fehler) { f.push(nr + 'Wiederholungen: ' + rR.fehler); return; }
+        if (gR.leer && rR.leer) return;                                   // ganz leere Zeile: überspringen
+        if (rR.leer) { f.push(nr + 'Die Wiederholungen fehlen.'); return; }
+        let g = gR.wert;
+        if (g === undefined) {
+          if (hoeheR.wert !== undefined) g = hoeheR.wert;
+          else if (cfg.schritt_kg === null || emp.gewicht === 0) g = 0;
+          else { f.push(nr + 'Das Gewicht fehlt.'); return; }
+        } else if (!koerper) {
+          const p = L.pruefeGewicht(g, { unterstuetzt: !!cfg.unterstuetzt, bisherMax });
+          if (p.fehler) { f.push(nr + p.fehler); return; }
+          if (p.warnung) w.push(p.warnung);
+        }
+        const pr = L.pruefeReps(rR.wert, { wdhMax: cfg.wdh_max });
+        if (pr.fehler) { f.push(nr + pr.fehler); return; }
+        if (pr.warnung) w.push(nr + pr.warnung);
+        neue.push({ datum, uebung: cfg.name, satz: neue.length + 1, gewicht: L.speicherWert(cfg, g), reps: rR.wert,
+          rpe: z.p.value === '' ? null : Number(z.p.value), notiz: '' });
+      });
+      if (!f.length && !neue.length) f.push('Trage mindestens einen Satz ein.');
+      if (!tor(f, [...new Set(w)])) return;
+      neue[0].notiz = notiz.value.trim();
+      S.rows = S.rows.filter((r) => !(r.uebung === cfg.name && r.datum === datum)).concat(neue);
+      speichern(); haptik('ok'); ui.offen[id] = false; neu();
+    });
+    panel.append(speicherKnopf);
     karte.append(panel);
     return karte;
   }
@@ -226,7 +297,7 @@
       .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
     return SPIELE.concat(eigene).sort((a, b) => (a.datum < b.datum ? -1 : 1));
   }
-  const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumKurz(x.datum) + ' · ' : '') +
+  const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumMitJahr(x.datum) + ' · ' : '') +
     [x.heim === null ? null : (x.heim ? 'Heim' : 'Auswärts'), x.gegner || (x.eigen ? 'eigener Eintrag' : '')].filter(Boolean).join(' · ');
 
   /** „3 von 10 eingetragen“ samt Balken im Kopf der Tagesansicht, wird nach jedem Eintrag neu gerechnet */
@@ -312,25 +383,31 @@
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
         : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine Spiele eingetragen. Trage unten deine Spiele ein.')));
 
-    const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || heute; } });
+    const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || ui.mDatum; } });
     const eintraege = S.rows.filter((r) => namen.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
+    const spielFehler = el('div', { class: 'banner rot', hidden: true });
+    const spielKnopf = el('button', { class: 'knopf voll' }, 'Speichern');
+    const spielTor = torFuer(spielFehler, spielKnopf, 'Speichern');
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spiel oder Training hinzufügen'),
       el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
         el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
-      id === 'volleyball' ? null : [el('label', {}, 'Gegner (optional)'), (ui.mGegner = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel' }))],
-      el('button', { class: 'knopf voll', onclick: () => {
-        const d = datum.value || heute;
-        S.rows = S.rows.filter((r) => !(r.datum === d && namen.includes(r.uebung)))
-          .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: ui.mArt === 'Spiel' && ui.mGegner ? ui.mGegner.value.trim() : '' });
-        speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
-      } }, 'Speichern'),
+      id === 'volleyball' ? null : [el('label', {}, 'Gegner (optional)'), (ui.mGegner = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60 }))],
+      spielFehler, spielKnopf,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', '')),
         el('td', { style: 'text-align:right' }, el('button', { class: 'text', 'aria-label': 'Eintrag entfernen', onclick: () => {
           S.rows = S.rows.filter((x) => x !== r); speichern(); haptik('doppelt'); render();
         } }, 'Entfernen'))))) : null));
+    spielKnopf.addEventListener('click', () => {
+      const dp = L.pruefeDatumEingabe(datum.value, heute);
+      if (!spielTor(dp.fehler ? [dp.fehler] : [], dp.warnung ? [dp.warnung] : [])) return;
+      const d = datum.value;
+      S.rows = S.rows.filter((r) => !(r.datum === d && namen.includes(r.uebung)))
+        .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: ui.mArt === 'Spiel' && ui.mGegner ? ui.mGegner.value.trim() : '' });
+      speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
+    });
 
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
@@ -361,18 +438,27 @@
     const aktual = () => { const m = zahl(minuten.value); const k = zahl(km.value); vorschau.textContent = m && k ? 'Pace: ' + L.paceText(id, k, m) : 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.'; };
     minuten.addEventListener('input', aktual); km.addEventListener('input', aktual);
     const fehler = el('div', { class: 'banner rot', hidden: true });
+    const knopf = el('button', { class: 'knopf voll' }, 'Speichern');
+    const tor = torFuer(fehler, knopf, 'Speichern');
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einheit eintragen'),
       e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
       el('label', {}, 'Datum'), datum,
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
-      el('label', {}, 'Anstrengung'), rpe, vorschau, el('label', {}, 'Notiz'), notiz, fehler,
-      el('button', { class: 'knopf voll', onclick: () => {
-        const m = zahl(minuten.value); const k = zahl(km.value);
-        if (!m || m <= 0 || !k || k <= 0 || !datum.value) { fehler.hidden = false; fehler.textContent = 'Bitte Dauer in Minuten und Strecke in km angeben (beides größer als 0).'; return; }
-        const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
-        S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
-        speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
-      } }, 'Speichern')));
+      el('label', {}, 'Anstrengung'), rpe, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf));
+    knopf.addEventListener('click', () => {
+      const f = []; const w = [];
+      const mR = L.leseZahl(minuten.value); const kR = L.leseZahl(km.value);
+      if (mR.leer) f.push('Bitte die Dauer in Minuten eingeben.'); else if (mR.fehler) f.push('Dauer: ' + mR.fehler);
+      if (kR.leer) f.push('Bitte die Strecke in km eingeben.'); else if (kR.fehler) f.push('Strecke: ' + kR.fehler);
+      const dp = L.pruefeDatumEingabe(datum.value, heute);
+      if (dp.fehler) f.push(dp.fehler); else if (dp.warnung) w.push(dp.warnung);
+      if (!f.length) { const p = L.pruefeAusdauer(id, kR.wert, mR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
+      if (!tor(f, w)) return;
+      const m = mR.wert; const k = kR.wert;
+      const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
+      S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
+      speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
+    });
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const mo = L.montag(heute); const vor = L.addTage(mo, -7);
@@ -390,11 +476,11 @@
         el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'),
         alle.slice(-8).reverse().map((x) => el('div', { style: 'margin:8px 0' },
-          el('div', { class: 'zeile spreizen' }, el('b', {}, datumKurz(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.'),
+          el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.'),
             el('button', { class: 'text', 'aria-label': 'Einheit entfernen', onclick: () => {
               S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); haptik('doppelt'); render();
             } }, 'Entfernen')),
-          el('div', { class: 'leise' }, L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
+          el('div', { class: 'leise' }, (x.unplausibel ? '⚠ Unmöglicher Wert, zählt nicht mit. Bitte entfernen und neu eintragen. · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
     } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
     return wurzel;
   }
@@ -417,17 +503,30 @@
     const art = el('select', {}, Object.keys(MESSWERTE).map((k) => el('option', { value: k }, k + ' (' + MESSWERTE[k] + ')')));
     const wert = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Wert' });
     const datum = el('input', { type: 'date', value: heute });
+    const fehler = el('div', { class: 'banner rot', hidden: true });
+    const knopf = el('button', { class: 'knopf voll' }, 'Speichern');
+    const tor = torFuer(fehler, knopf, 'Speichern');
+    knopf.addEventListener('click', () => {
+      const f = []; const w = [];
+      const r = L.leseZahl(wert.value);
+      if (r.leer) f.push('Bitte einen Wert eingeben.');
+      else if (r.fehler) f.push(r.fehler);
+      const d = L.pruefeDatumEingabe(datum.value, heute);
+      if (d.fehler) f.push(d.fehler); else if (d.warnung) w.push(d.warnung);
+      if (r.wert !== undefined) {
+        const frueher = S.rows.filter((x) => x.uebung === art.value && x.datum !== datum.value && x.datum <= (datum.value || heute)).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+        const p = L.pruefeKoerperwert(art.value, r.wert, frueher.length ? frueher[frueher.length - 1].gewicht : null);
+        if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung);
+        const heuteWert = S.rows.find((x) => x.uebung === art.value && x.datum === datum.value);
+        if (heuteWert && heuteWert.gewicht !== r.wert) w.push('Für ' + datumKurz(datum.value) + ' steht schon ' + fmt(heuteWert.gewicht) + ' ' + MESSWERTE[art.value] + '. Der alte Wert wird ersetzt.');
+      }
+      if (!tor(f, w)) return;
+      S.rows = S.rows.filter((x) => !(x.uebung === art.value && x.datum === datum.value)).concat({ datum: datum.value, uebung: art.value, satz: 1, gewicht: r.wert, reps: null, rpe: null, notiz: '' });
+      speichern(); haptik('ok'); rerender();
+    });
     return el('div', { class: 'karte' }, el('h2', {}, 'Körperwerte eintragen'),
       el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Nabelhöhe, Hals unter dem Kehlkopf.'),
-      el('label', {}, 'Messwert'), art, el('label', {}, 'Wert'), wert, el('label', {}, 'Datum'), datum,
-      el('button', {
-        class: 'knopf voll', onclick: () => {
-          const w = zahl(wert.value);
-          if (w === null || !datum.value) { wert.focus(); return; }
-          S.rows = S.rows.filter((r) => !(r.uebung === art.value && r.datum === datum.value)).concat({ datum: datum.value, uebung: art.value, satz: 1, gewicht: w, reps: null, rpe: null, notiz: '' });
-          speichern(); haptik('ok'); rerender();
-        },
-      }, 'Speichern'));
+      el('label', {}, 'Messwert'), art, el('label', {}, 'Wert'), wert, el('label', {}, 'Datum'), datum, fehler, knopf);
   }
 
   function wochenSchnitte(name) {
@@ -780,8 +879,13 @@
 
   function verlaufAnsicht() {
     const wurzel = el('div', {}, el('h1', {}, 'Verlauf'));
-    if (!speicherOk) wurzel.append(el('div', { class: 'banner rot' }, 'Speichern im Browser ist nicht möglich (privater Modus?). Deine Eingaben gehen verloren. Exportiere regelmäßig.'));
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
+    if (S.zurueckgestellt.length) {
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, S.zurueckgestellt.length + (S.zurueckgestellt.length === 1 ? ' Eintrag ist unbrauchbar' : ' Einträge sind unbrauchbar')),
+        el('div', { class: 'leise' }, 'Diese Zeilen haben ein ungültiges Datum oder Texte statt Zahlen. Sie werden nicht angezeigt und nicht mitgerechnet, sind aber noch nicht gelöscht.'),
+        el('button', { class: 'knopf leise voll', onclick: () => herunterladen('unbrauchbar-' + heute + '.json', JSON.stringify(S.zurueckgestellt, null, 1)) }, 'Als Datei sichern (JSON)'),
+        el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Die unbrauchbaren Einträge endgültig löschen?')) { S.zurueckgestellt = []; speichern(); render(); } } }, 'Endgültig löschen')));
+    }
     wurzel.append(kalenderKarte());
     const wr = wochenreviewKarte(); if (wr) wurzel.append(wr);
     wurzel.append(ui.verlaufUebung ? uebungsDetail(ui.verlaufUebung) : uebungsListe());
@@ -791,7 +895,7 @@
     if (gw.length) {
       const zeilen = gw.slice(-8).reverse().map((g, i, arr) => {
         const vor = arr[i + 1];
-        const proz = vor ? ((g.wert / vor.wert - 1) * 100) : null;
+        const proz = vor && vor.wert > 0 ? ((g.wert / vor.wert - 1) * 100) : null;
         return el('tr', {}, el('td', {}, 'ab ' + datumKurz(g.woche)), el('td', {}, fmt(Math.round(g.wert * 10) / 10) + ' kg'),
           el('td', {}, proz === null ? '–' : (proz > 0 ? '+' : '') + fmt(Math.round(proz * 100) / 100) + ' %'));
       });
@@ -802,14 +906,22 @@
     const datei = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: () => {
       const f = datei.files[0]; if (!f) return;
       f.text().then((t) => {
-        const { rows, fehler } = L.ausCsv(t);
+        const { rows, fehler, hinweise } = L.ausCsv(t);
         const key = (r) => r.datum + '|' + r.uebung + '|' + r.satz;
         const neu = new Set(rows.map(key));
+        const vorher = S.rows;
         S.rows = S.rows.filter((r) => !neu.has(key(r))).concat(rows);
-        speichern();
-        ui.meldung = rows.length + ' Zeilen importiert' + (fehler.length ? ', ' + fehler.length + ' ungültige übersprungen' : '') + '.';
+        if (!speichern()) {
+          // Passt nicht in den Speicher: alten Stand behalten, statt halb importierte Daten im Arbeitsspeicher zu lassen
+          const grund = speicherGrund;
+          S.rows = vorher; speichern();
+          ui.meldung = 'Import abgebrochen: ' + rows.length + ' Zeilen gelesen, aber ' + grund + '. Es wurde nichts geändert.';
+        } else {
+          ui.meldung = rows.length + ' Zeilen importiert' + (fehler.length ? ', ' + fehler.length + ' übersprungen. ' + fehler.slice(0, 5).join(' ') + (fehler.length > 5 ? ' … und ' + (fehler.length - 5) + ' weitere.' : '') : '.') + (hinweise.length ? ' ' + hinweise.join(' ') : '');
+        }
+        datei.value = '';
         render();
-      });
+      }).catch(() => { ui.meldung = 'Die Datei konnte nicht gelesen werden.'; datei.value = ''; render(); });
     } });
     const alter = S.sicherung ? Math.floor((Date.parse(heute) - Date.parse(S.sicherung)) / 86400000) : null;
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Sicherung'),
@@ -860,24 +972,30 @@
     const fZiel = el('select', {}, Object.keys(L.ZIELE).map((k) => el('option', { value: k, selected: k === ziel }, L.ZIELE[k].name)));
     const fehler = el('div', { class: 'banner rot', hidden: true });
     const offen = !L.profilOk(person);
+    const knopfBerechnen = el('button', { class: 'knopf voll' }, 'Berechnen');
     const form = el('div', { class: 'karte' }, el('h2', {}, 'Deine Daten'),
+      offen && gewicht !== null ? el('div', { class: 'banner gelb' }, 'Dein zuletzt eingetragenes Gewicht (' + fmt(gewicht) + ' kg) liegt außerhalb von 40–200 kg. Trage es unten neu ein oder korrigiere es im Reiter Verlauf.') : null,
       el('div', { class: 'leise' }, 'Einmal eintragen. Danach reicht es, dich zu wiegen (Reiter „Verlauf“).'),
       el('label', {}, 'Alter'), fAlter, el('label', {}, 'Größe (cm)'), fGroesse, el('label', {}, 'Gewicht heute (kg)'), fGewicht,
       el('label', {}, 'Schritte pro Tag (ungefähr)'), fSchritte, el('label', {}, 'Ziel'), fZiel, fehler,
-      el('button', {
-        class: 'knopf voll', onclick: () => {
-          const neu = { alter: zahl(fAlter.value), groesse: zahl(fGroesse.value), schritte: zahl(fSchritte.value) || 7000, ziel: fZiel.value };
-          const g = zahl(fGewicht.value);
-          if (!L.profilOk({ gewicht: g, groesse: neu.groesse, alter: neu.alter })) {
-            fehler.hidden = false; fehler.textContent = 'Bitte Alter (14–80), Größe (100–250 cm) und Gewicht (40–200 kg) angeben.'; return;
-          }
-          S.profil = { ...p, ...neu }; // Tipps und Mahlzeiten aus dem Profil bleiben erhalten
-          if (g !== letzter('Körpergewicht') ) {
-            S.rows = S.rows.filter((r) => !(r.uebung === 'Körpergewicht' && r.datum === heute)).concat({ datum: heute, uebung: 'Körpergewicht', satz: 1, gewicht: g, reps: null, rpe: null, notiz: '' });
-          }
-          speichern(); render();
-        },
-      }, 'Berechnen'));
+      knopfBerechnen);
+    knopfBerechnen.addEventListener('click', () => {
+      const f = [];
+      const lies = (feld, name) => { const r = L.leseZahl(feld.value); if (r.fehler) f.push(name + ': ' + r.fehler); return r.wert === undefined ? null : r.wert; };
+      const neu = { alter: lies(fAlter, 'Alter'), groesse: lies(fGroesse, 'Größe'), schritte: null, ziel: fZiel.value };
+      const g = lies(fGewicht, 'Gewicht');
+      const sR = L.leseZahl(fSchritte.value);
+      if (sR.fehler) f.push('Schritte: ' + sR.fehler);
+      else if (sR.wert !== undefined) { const ps = L.pruefeSchritte(sR.wert); if (ps.fehler) f.push(ps.fehler); }
+      neu.schritte = sR.wert !== undefined ? sR.wert : 7000;   // leer heißt: Standardwert 7000
+      if (!f.length && !L.profilOk({ gewicht: g, groesse: neu.groesse, alter: neu.alter })) f.push('Bitte Alter (14–80), Größe (100–250 cm) und Gewicht (40–200 kg) angeben.');
+      if (f.length) { fehler.hidden = false; fehler.textContent = f.join(' '); return; }
+      S.profil = { ...p, ...neu }; // Tipps und Mahlzeiten aus dem Profil bleiben erhalten
+      if (g !== letzter('Körpergewicht') ) {
+        S.rows = S.rows.filter((r) => !(r.uebung === 'Körpergewicht' && r.datum === heute)).concat({ datum: heute, uebung: 'Körpergewicht', satz: 1, gewicht: g, reps: null, rpe: null, notiz: '' });
+      }
+      speichern(); render();
+    });
 
     if (offen) { wurzel.append(form); return wurzel; }
 
@@ -990,6 +1108,7 @@
     if (!S.eingerichtet) {
       document.getElementById('inhalt').replaceChildren(willkommenAnsicht());
       document.getElementById('nav').replaceChildren();
+      speicherBanner();
       return;
     }
     const TABS = reiter();
@@ -997,6 +1116,7 @@
     ui.tab = tab[0];
     const inhalt = document.getElementById('inhalt');
     inhalt.replaceChildren(tab[3]());
+    speicherBanner();
     document.getElementById('nav').replaceChildren(...TABS.map((t) => el('button', {
       class: t[0] === ui.tab ? 'aktiv' : '', onclick: () => { haptik('leicht'); ui.tab = t[0]; ui.meldung = ''; render(); window.scrollTo(0, 0); },
     }, el('b', {}, icon(t[1])), t[2])));

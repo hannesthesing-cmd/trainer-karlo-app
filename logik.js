@@ -54,7 +54,8 @@
     const t = Array.isArray(x) ? WOCHENTAGE.filter((d) => x.includes(d)) : [];
     return t.length ? t : standard;
   };
-  const istDatum = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(ms(d));
+  /** Echtes Kalenderdatum JJJJ-MM-TT (2026-02-30 und 2026-13-45 gelten nicht) */
+  const istDatum = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(ms(d)) && iso(ms(d)) === d;
 
   const festeBereinigen = (f) => {
     const aus = {};
@@ -272,6 +273,11 @@
 
   // ---------- Trainingsplan als Datei (JSON) ----------
   const istZahl = (x) => typeof x === 'number' && isFinite(x);
+  /** Namen, die das Log schon für etwas anderes benutzt (Körperwerte, Laufen, Radfahren, Mannschaftssport) */
+  const reserviert = (name) => {
+    const n = name.trim().toLowerCase();
+    return Object.keys(KOERPERWERTE).concat(Object.values(SPORTARTEN).flatMap((x) => (x.arten ? Object.values(x.arten) : [x.uebung]))).some((r) => r.toLowerCase() === n);
+  };
   const istGanz = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 
   /** Prüft einen eingefügten Plan (Text oder Array). -> { plan | null, fehler: [Text] }
@@ -295,6 +301,8 @@
       if (!u || typeof u !== 'object' || Array.isArray(u)) { f('ist kein Eintrag mit Feldern.'); return; }
       const name = typeof u.name === 'string' ? u.name.trim() : '';
       if (!name) f('Name fehlt.');
+      else if (name.length > 60) f('Der Name ist länger als 60 Zeichen.');
+      else if (reserviert(name)) f('Der Name „' + name + '“ ist reserviert (er wird für Körperwerte, Laufen, Radfahren oder Mannschaftssport benutzt). Wähle einen anderen Namen.');
       else if (namen.has(name)) f('Name kommt doppelt vor.');
       namen.add(name);
       if (!WOCHENTAGE.includes(u.tag)) f('„tag“ muss Mo, Di, Mi, Do, Fr, Sa oder So sein.');
@@ -302,7 +310,7 @@
       if (!istGanz(u.wdh_min, 1, 50)) f('„wdh_min“ muss eine ganze Zahl von 1 bis 50 sein.');
       if (!istGanz(u.wdh_max, 1, 50)) f('„wdh_max“ muss eine ganze Zahl von 1 bis 50 sein.');
       if (istGanz(u.wdh_min, 1, 50) && istGanz(u.wdh_max, 1, 50) && u.wdh_min > u.wdh_max) f('„wdh_min“ darf nicht größer als „wdh_max“ sein.');
-      if (u.schritt_kg !== null && !(istZahl(u.schritt_kg) && u.schritt_kg > 0 && u.schritt_kg <= 20)) f('„schritt_kg“ muss null oder eine Zahl zwischen 0 und 20 sein.');
+      if (u.schritt_kg !== null && !(istZahl(u.schritt_kg) && u.schritt_kg >= 0.25 && u.schritt_kg <= 20)) f('„schritt_kg“ muss null oder eine Zahl zwischen 0,25 und 20 sein.');
       if (u.unterstuetzt !== undefined && typeof u.unterstuetzt !== 'boolean') f('„unterstuetzt“ muss true oder false sein.');
       if (u.unterstuetzt === true && u.schritt_kg === null) f('Eine unterstützte Übung braucht einen „schritt_kg“.');
       if (!fehler.some((x) => x.startsWith(nr + ':'))) {
@@ -390,6 +398,10 @@
     if (daten.uebungen && !daten.plan) daten = { ...daten, plan: daten.uebungen };
     const fehler = []; const profil = {}; const vorschau = [];
     const f = (t) => fehler.push(t);
+    if ('version' in daten) {
+      if (!Number.isInteger(daten.version) || daten.version < 1) f('„version“ muss eine ganze Zahl sein (aktuell 2).');
+      else if (daten.version > 2) vorschau.push('Achtung: Diese Datei hat Version ' + daten.version + ', die App kennt Version 2. Unbekannte Felder werden ignoriert.');
+    }
 
     if ('einstellungen' in daten) {
       const e = daten.einstellungen;
@@ -399,7 +411,10 @@
           if (k in e && !(Array.isArray(e[k]) && e[k].every((t) => WOCHENTAGE.includes(t)))) f('Einstellungen: „' + k + '“ darf nur Mo, Di, Mi, Do, Fr, Sa, So enthalten.');
         });
         if (e.module !== undefined && (typeof e.module !== 'object' || Object.values(e.module).some((v) => typeof v !== 'boolean'))) f('Einstellungen: „module“ braucht true oder false pro Sportart.');
-        if (e.start !== undefined && !istDatum(e.start)) f('Einstellungen: „start“ muss ein Datum JJJJ-MM-TT sein.');
+        if (e.start !== undefined && !istDatum(e.start)) f('Einstellungen: „start“ muss ein echtes Datum JJJJ-MM-TT sein.');
+        else if (e.start !== undefined && pruefeDatumEingabe(e.start, null).fehler) f('Einstellungen: „start“ muss im Jahr 2000 bis 2100 liegen.');
+        if (e.festeWochen !== undefined && !(e.festeWochen && typeof e.festeWochen === 'object' && !Array.isArray(e.festeWochen) && Object.keys(e.festeWochen).every((k) => istDatum(k) && WOCHENTYPEN.includes(e.festeWochen[k])))) f('Einstellungen: „festeWochen“ braucht echte Datumsangaben und einen Typ aus ' + WOCHENTYPEN.join(', ') + '.');
+        if (e.freieTage !== undefined && !(Array.isArray(e.freieTage) && e.freieTage.every(istDatum))) f('Einstellungen: „freieTage“ muss eine Liste echter Datumsangaben sein.');
         if (e.deloadAlle !== undefined && !(Number.isInteger(e.deloadAlle) && e.deloadAlle >= 3 && e.deloadAlle <= 8)) f('Einstellungen: „deloadAlle“ muss eine ganze Zahl von 3 bis 8 sein.');
         if (e.beinTag !== undefined && e.beinTag !== '' && !WOCHENTAGE.includes(e.beinTag)) f('Einstellungen: „beinTag“ muss ein Wochentag oder leer sein.');
         if (!fehler.length) {
@@ -770,11 +785,12 @@
   /** Einheiten einer Ausdauer-Sportart, älteste zuerst: [{ datum, satz, km, min, rpe, notiz, kmh }] */
   function ausdauerEinheiten(rows, id) {
     return rows.filter((r) => r.uebung === SPORTARTEN[id].uebung).sort((a, b) => (a.datum + a.satz < b.datum + b.satz ? -1 : 1))
-      .map((r) => ({ datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: r.notiz, kmh: tempoKmh(r.gewicht, r.reps || 0) }));
+      .map((r) => ({ datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: r.notiz, kmh: tempoKmh(r.gewicht, r.reps || 0),
+        unplausibel: !!pruefeAusdauer(id, r.gewicht, r.reps || 0).fehler }));
   }
   /** Summe einer Kalenderwoche (Montag-Datum) */
   function wochenUmfang(rows, id, montagDatum) {
-    const e = ausdauerEinheiten(rows, id).filter((x) => x.datum >= montagDatum && x.datum <= addTage(montagDatum, 6));
+    const e = ausdauerEinheiten(rows, id).filter((x) => !x.unplausibel && x.datum >= montagDatum && x.datum <= addTage(montagDatum, 6));
     return { km: Math.round(e.reduce((a, x) => a + x.km, 0) * 10) / 10, min: e.reduce((a, x) => a + x.min, 0), n: e.length };
   }
   /** Eine harte Einheit: ab 60 Minuten oder RPE ab 8 */
@@ -794,13 +810,104 @@
     return null;
   }
 
+  const ZUSCHLAG_MAX = 1500;
   /** Grober Zusatzbedarf pro Tag aus den letzten 7 Tagen (Laufen ≈ 1 kcal je kg und km, Radfahren ≈ 0,1 kcal je kg und Minute). Schätzwert. */
   function ausdauerZuschlag(rows, heute, gewicht) {
     if (!(gewicht > 0)) return 0;
     const von = addTage(heute, -6);
-    const sum = (id, f) => (E.module[id] ? ausdauerEinheiten(rows, id).filter((x) => x.datum >= von && x.datum <= heute).reduce((a, x) => a + f(x), 0) : 0);
+    const sum = (id, f) => (E.module[id] ? ausdauerEinheiten(rows, id).filter((x) => !x.unplausibel && x.datum >= von && x.datum <= heute).reduce((a, x) => a + f(x), 0) : 0);
     const woche = sum('laufen', (x) => x.km * gewicht * 1.0) + sum('radfahren', (x) => x.min * gewicht * 0.1);
-    return runden50(woche / 7);
+    return Math.min(ZUSCHLAG_MAX, runden50(woche / 7));   // Deckel: selbst sehr viel Training bringt nicht mehr als ca. 1500 kcal im Schnitt
+  }
+
+  // ---------- Prüfregeln für Eingaben ----------
+  // Gemischt: Unmögliches wird abgelehnt ({ fehler }), Ungewöhnliches nur gemeldet ({ warnung }, die App fragt nach).
+  // Alle Funktionen geben { fehler?, warnung? } zurück; ein leeres Objekt heißt „in Ordnung“.
+  const EINHEIT = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Sprunghöhe': 'cm' };
+
+  /** Liest eine Zahl aus einem Textfeld. -> { leer: true } | { fehler } | { wert }
+      Erlaubt: 82,5  82.5  -2,5  7.000  2.950,5. Nicht erlaubt: 1e3, 0x10, Infinity, „5 kg“. */
+  function leseZahl(text) {
+    const t = String(text === null || text === undefined ? '' : text).trim();
+    if (t === '') return { leer: true };
+    let n = null;
+    if (/^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) n = Number(t.replace(/\./g, '').replace(',', '.'));
+    else if (/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t)) n = Number(t.replace(',', '.'));
+    if (n === null || !isFinite(n)) return { fehler: '„' + t.slice(0, 20) + '“ ist keine Zahl. Bitte nur die Zahl eingeben (z. B. 82,5 oder 7.000), ohne Einheit.' };
+    return { wert: n };
+  }
+
+  /** Gewicht einer Übung (bei unterstützten Übungen: angezeigter Wert, Zusatzlast mit Minus). ctx: { unterstuetzt, bisherMax } */
+  function pruefeGewicht(wert, ctx) {
+    const c = ctx || {};
+    const [lo, hi] = c.unterstuetzt ? [-100, 150] : [0, 500];
+    if (!isFinite(wert) || wert < lo || wert > hi) return { fehler: 'Das Gewicht muss zwischen ' + fmt(lo) + ' und ' + fmt(hi) + ' kg liegen (eingegeben: ' + fmt(wert) + ').' };
+    if (!c.unterstuetzt) {
+      if (c.bisherMax > 0 && wert > 1.5 * c.bisherMax) return { warnung: fmt(wert) + ' kg sind deutlich mehr als dein bisheriger Bestwert (' + fmt(c.bisherMax) + ' kg).' };
+      if (!(c.bisherMax > 0) && wert > 200) return { warnung: fmt(wert) + ' kg sind sehr viel für den Anfang.' };
+    }
+    return {};
+  }
+
+  /** Wiederholungen eines Satzes. ctx: { wdhMax } */
+  function pruefeReps(wert, ctx) {
+    if (!isFinite(wert) || !Number.isInteger(wert) || wert < 1 || wert > 500) return { fehler: 'Die Wiederholungen müssen eine ganze Zahl von 1 bis 500 sein (eingegeben: ' + fmt(wert) + ').' };
+    if (ctx && ctx.wdhMax > 0 && wert > 2 * ctx.wdhMax) return { warnung: wert + ' Wiederholungen sind mehr als das Doppelte des Ziels (' + ctx.wdhMax + ').' };
+    return {};
+  }
+
+  /** Körperwert (Einheit steht in EINHEIT). letzter = letzter gespeicherter Wert derselben Art oder null */
+  function pruefeKoerperwert(art, wert, letzter) {
+    const b = KOERPERWERTE[art];
+    if (!b) return { fehler: 'Unbekannter Messwert „' + art + '“.' };
+    if (!isFinite(wert) || wert < b[0] || wert > b[1]) return { fehler: art + ' muss zwischen ' + b[0] + ' und ' + b[1] + ' ' + EINHEIT[art] + ' liegen (eingegeben: ' + fmt(wert) + '). Bitte in ' + EINHEIT[art] + ' eingeben' + (EINHEIT[art] === 'cm' ? ', nicht in Metern oder Millimetern.' : '.') };
+    if (art === 'Körpergewicht' && letzter > 0 && Math.abs(wert - letzter) > 5) return { warnung: fmt(wert) + ' kg sind ' + fmt(Math.round(Math.abs(wert - letzter) * 10) / 10) + ' kg Unterschied zum letzten Wert (' + fmt(letzter) + ' kg).' };
+    return {};
+  }
+
+  /** Ausdauer-Einheit: Strecke in km, Dauer in Minuten. id = 'laufen' | 'radfahren' */
+  function pruefeAusdauer(id, km, min) {
+    if (!isFinite(km) || !isFinite(min)) return { fehler: 'Strecke und Dauer müssen Zahlen sein.' };
+    if (min < 1 || min > 1440) return { fehler: 'Die Dauer muss zwischen 1 Minute und 24 Stunden liegen (eingegeben: ' + fmt(min) + ' Min.).' };
+    if (km < 0.1) return { fehler: 'Die Strecke muss mindestens 0,1 km sein (eingegeben: ' + fmt(km) + ' km). Bitte in Kilometern angeben, nicht in Metern.' };
+    const kmh = tempoKmh(km, min);
+    const rad = id === 'radfahren';
+    if (rad ? kmh > 80 : (min / km) < 2) return { fehler: fmt(km) + ' km in ' + fmt(min) + ' Min. sind ' + fmt(Math.round(kmh)) + ' km/h, das ist nicht machbar. Stimmt die Einheit (km, nicht Meter)?' };
+    if (km > (rad ? 200 : 50)) return { warnung: fmt(km) + ' km sind eine sehr lange Strecke.' };
+    if (min > 360) return { warnung: fmt(min) + ' Minuten sind mehr als 6 Stunden.' };
+    if (kmh < (rad ? 5 : 4)) return { warnung: 'Mit nur ' + fmt(Math.round(kmh * 10) / 10) + ' km/h ist das sehr langsam (Dauer oder Strecke vertippt?).' };
+    return {};
+  }
+
+  function pruefeSchritte(wert) {
+    if (!isFinite(wert) || !Number.isInteger(wert) || wert < 1000 || wert > 40000) return { fehler: 'Schritte pro Tag müssen eine ganze Zahl von 1000 bis 40000 sein (eingegeben: ' + fmt(wert) + ').' };
+    return {};
+  }
+
+  /** Datum aus einem Eingabefeld. heute = 'JJJJ-MM-TT' */
+  function pruefeDatumEingabe(datum, heute) {
+    if (!datum) return { fehler: 'Bitte ein Datum wählen.' };
+    if (!istDatum(datum)) return { fehler: 'Das Datum ist ungültig.' };
+    const j = Number(datum.slice(0, 4));
+    if (j < 2000 || j > 2100) return { fehler: 'Das Jahr muss zwischen 2000 und 2100 liegen (eingegeben: ' + j + ').' };
+    if (heute && datum > addTage(heute, 365)) return { warnung: 'Das Datum liegt mehr als ein Jahr in der Zukunft.' };
+    return {};
+  }
+
+  /** Ist das eine brauchbare Log-Zeile? (echtes Datum, Name, Zahlen endlich, keine Texte statt Zahlen) */
+  function zeileGueltig(r) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
+    const zahlOderNull = (x) => x === null || x === undefined || (typeof x === 'number' && isFinite(x));
+    return istDatum(r.datum) && typeof r.uebung === 'string' && r.uebung.trim() !== '' && typeof r.satz === 'number' && isFinite(r.satz)
+      && typeof r.gewicht === 'number' && isFinite(r.gewicht) && zahlOderNull(r.reps) && zahlOderNull(r.rpe)
+      && (!KOERPERWERTE[r.uebung] || (r.gewicht >= KOERPERWERTE[r.uebung][0] && r.gewicht <= KOERPERWERTE[r.uebung][1]))   // Körperwerte außerhalb des Möglichen (Meter, Millimeter, 0) nicht benutzen
+      && (r.notiz === undefined || r.notiz === null || typeof r.notiz === 'string');
+  }
+  /** Trennt Zeilen in brauchbare und unbrauchbare. -> { gut, schlecht } */
+  function zeilenTrennen(rows) {
+    const gut = []; const schlecht = [];
+    (Array.isArray(rows) ? rows : []).forEach((r) => (zeileGueltig(r) ? gut : schlecht).push(r));
+    return { gut, schlecht };
   }
 
   // ---------- CSV (gleiches Format wie log.csv) ----------
@@ -808,50 +915,83 @@
   const csvFeld = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
 
   function zuCsv(rows) {
+    const zahlText = (x) => (typeof x === 'number' && isFinite(x) ? String(x).replace('.', ',') : '');   // nie „null“ oder „Infinity“ in die Datei
     const zeilen = rows.slice().sort((a, b) => (a.datum + a.uebung + String(a.satz).padStart(3, '0')
       < b.datum + b.uebung + String(b.satz).padStart(3, '0') ? -1 : 1)).map((r) => [
-      r.datum, r.uebung, r.satz, String(r.gewicht).replace('.', ','), r.reps ?? '', r.rpe ?? '', r.notiz || '',
+      r.datum, r.uebung, r.satz, zahlText(r.gewicht), r.reps ?? '', r.rpe ?? '', r.notiz || '',
     ].map((v) => csvFeld(String(v))).join(','));
     return [KOPF, ...zeilen].join('\n') + '\n';
   }
 
+  /** Zerlegt CSV-Text in Zeilen mit Feldern. Jede Zeile trägt .zeile (Zeilennummer in der Datei, wo sie beginnt).
+      Das Ergebnis trägt .offenAb, wenn ein Anführungszeichen nie geschlossen wurde (Zeilennummer, wo es aufging). */
   function csvZeilen(text) {
-    const zeilen = []; let z = []; let f = ''; let q = false;
+    const zeilen = []; let z = []; let f = ''; let q = false; let zeile = 1; let start = 1; let offenAb = null;
+    const fertig = () => { z.push(f); f = ''; z.zeile = start; zeilen.push(z); z = []; start = zeile; };
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
+      if (c === '\n') zeile++;
       if (q) {
-        if (c === '"' && text[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c;
-      } else if (c === '"') q = true;
+        if (c === '"' && text[i + 1] === '"') { f += '"'; i++; } else if (c === '"') { q = false; offenAb = null; } else f += c;
+      } else if (c === '"') { q = true; offenAb = zeile; }
       else if (c === ',') { z.push(f); f = ''; }
       else if (c === '\n' || c === '\r') {
-        if (c === '\r' && text[i + 1] === '\n') i++;
-        z.push(f); f = ''; zeilen.push(z); z = [];
+        if (c === '\r' && text[i + 1] === '\n') { i++; zeile++; }
+        fertig();
       } else f += c;
     }
-    if (f !== '' || z.length) { z.push(f); zeilen.push(z); }
-    return zeilen.filter((r) => r.some((v) => v.trim() !== ''));
+    if (f !== '' || z.length) fertig();
+    const aus = zeilen.filter((r) => r.some((v) => v.trim() !== ''));
+    aus.offenAb = offenAb;
+    return aus;
   }
 
-  /** -> { rows, fehler[] } */
+  /** CSV-Text -> { rows, fehler[], hinweise[] }. Jede Zeile wird einzeln geprüft; Fehler nennen die Zeilennummer.
+      Ungültige Zeilen werden übersprungen und gemeldet, nichts wird still geändert. */
   function ausCsv(text) {
-    const rows = []; const fehler = [];
-    csvZeilen(text.replace(/^﻿/, '')).slice(1).forEach((c, i) => {
-      const n = i + 2;
+    const rows = []; const fehler = []; const hinweise = [];
+    const alle = csvZeilen(String(text).replace(/^﻿/, ''));
+    const hatKopf = alle.length > 0 && alle[0][0].trim().toLowerCase() === 'datum';
+    if (alle.length && !hatKopf) hinweise.push('Die Datei hat keine Kopfzeile („Datum,Übung,…“). Alle Zeilen wurden als Daten gelesen.');
+    if (alle.offenAb) fehler.push('Zeile ' + alle.offenAb + ': Ein Anführungszeichen wird nie geschlossen. Alles danach wurde in dieses Feld gelesen.');
+    const gesehen = new Set();
+    const ausdauer = {}; SPORT_IDS.forEach((id) => { if (SPORTARTEN[id].typ === 'ausdauer') ausdauer[SPORTARTEN[id].uebung] = id; });
+    (hatKopf ? alle.slice(1) : alle).forEach((c) => {
+      const n = c.zeile; const f = (t) => fehler.push('Zeile ' + n + ': ' + t);
+      if (c.length < 5) { f('zu wenige Spalten (' + c.length + ' von 7). Erwartet: Datum, Übung, Satz, Gewicht, Wiederholungen, RPE, Notiz.'); return; }
+      if (c.length > 7) { f('zu viele Spalten (' + c.length + ' statt 7). Ein Dezimalkomma oder ein Komma in der Notiz braucht Anführungszeichen, z. B. "82,5".'); return; }
       const datum = (c[0] || '').trim();
-      const gew = (c[3] || '').trim().replace(',', '.');
-      const rpe = (c[5] || '').trim().replace(',', '.');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || !(c[1] || '').trim() || (gew !== '' && isNaN(Number(gew)))) {
-        fehler.push('Zeile ' + n + ': ungültig'); return;
-      }
-      rows.push({
-        datum, uebung: c[1].trim(), satz: parseInt(c[2], 10) || 1,
-        gewicht: gew === '' ? 0 : Number(gew),
-        reps: (c[4] || '').trim() === '' ? null : parseInt(c[4], 10),
-        rpe: rpe === '' ? null : Number(rpe),
-        notiz: (c[6] || '').trim(),
-      });
+      const dp = pruefeDatumEingabe(datum, null);
+      if (dp.fehler) { f('Datum „' + datum.slice(0, 20) + '“ ist ungültig (erwartet JJJJ-MM-TT, echtes Datum, Jahr 2000–2100).'); return; }
+      const uebung = (c[1] || '').trim();
+      if (!uebung) { f('Die Übung fehlt.'); return; }
+      if (uebung.length > 60) { f('Der Name der Übung ist länger als 60 Zeichen.'); return; }
+      const satzT = (c[2] || '').trim();
+      if (satzT !== '' && !/^\d+$/.test(satzT)) { f('Satz „' + satzT.slice(0, 10) + '“ ist keine ganze Zahl.'); return; }
+      const satz = satzT === '' ? 1 : Number(satzT);
+      if (satz < 1 || satz > 99) { f('Der Satz muss zwischen 1 und 99 liegen.'); return; }
+      const g = leseZahl(c[3]);
+      if (g.fehler) { f('Gewicht: ' + g.fehler); return; }
+      const gewicht = g.wert === undefined ? 0 : g.wert;
+      const repsT = (c[4] || '').trim();
+      if (repsT !== '' && !/^\d+$/.test(repsT)) { f('Wiederholungen „' + repsT.slice(0, 10) + '“ sind keine ganze Zahl.'); return; }
+      const reps = repsT === '' ? null : Number(repsT);
+      const rp = leseZahl(c[5]);
+      if (rp.fehler) { f('RPE: ' + rp.fehler); return; }
+      if (rp.wert !== undefined && (rp.wert < 1 || rp.wert > 10)) { f('Die RPE muss zwischen 1 und 10 liegen (eingegeben: ' + fmt(rp.wert) + ').'); return; }
+      // Wertebereiche je Art der Zeile (wie bei der Eingabe in der App)
+      let p = {};
+      if (KOERPERWERTE[uebung]) p = pruefeKoerperwert(uebung, gewicht, null);
+      else if (ausdauer[uebung]) p = pruefeAusdauer(ausdauer[uebung], gewicht, reps === null ? NaN : reps);
+      else if (gewicht < -100 || gewicht > 500) p = { fehler: 'Das Gewicht muss zwischen -100 und 500 kg liegen (eingegeben: ' + fmt(gewicht) + ').' };
+      else if (reps !== null && (reps < 1 || reps > 500)) p = { fehler: 'Die Wiederholungen müssen zwischen 1 und 500 liegen (eingegeben: ' + reps + ').' };
+      if (p.fehler) { f(p.fehler); return; }
+      const key = datum + '|' + uebung + '|' + satz;
+      if (gesehen.has(key)) { f('Doppelt: ' + datum + ', ' + uebung + ', Satz ' + satz + ' steht schon weiter oben in der Datei.'); return; }
+      gesehen.add(key);
+      rows.push({ datum, uebung, satz, gewicht, reps, rpe: rp.wert === undefined ? null : rp.wert, notiz: (c[6] || '').trim() });
     });
-    return { rows, fehler };
+    return { rows, fehler, hinweise };
   }
 
   // ---------- Ernährung (Schätzung, kein Messwert) ----------
@@ -947,6 +1087,7 @@
   function koerperfettNavy(taille, hals, groesse) {
     if (!(taille > hals && hals > 0 && groesse > 0)) return null;
     const bf = 495 / (1.0324 - 0.19077 * Math.log10(taille - hals) + 0.15456 * Math.log10(groesse)) - 450;
+    if (!(bf >= 2 && bf <= 60)) return null;   // außerhalb des Messbereichs der Formel: lieber nichts anzeigen als Unsinn
     return Math.round(bf * 10) / 10;
   }
 
@@ -976,6 +1117,7 @@
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
+    zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, zeitraumPunkte, wochenPunkte, segmente, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
   };
