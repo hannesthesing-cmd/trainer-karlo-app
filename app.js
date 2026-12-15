@@ -285,6 +285,12 @@
       speichern(); haptik('ok'); ui.offen[id] = false; neu();
     });
     panel.append(speicherKnopf);
+    // Falsch eingetragen (z. B. am falschen Tag): Eintrag dieser Übung an diesem Tag wieder austragen
+    if (gespeichert.length) panel.append(el('button', { class: 'knopf rot voll', style: 'margin-top:8px', onclick: () => {
+      if (!confirm(cfg.name + ' am ' + datumKurz(datum) + ' wirklich austragen? Alle ' + gespeichert.length + ' Sätze werden gelöscht.')) return;
+      S.rows = S.rows.filter((r) => !(r.uebung === cfg.name && r.datum === datum));
+      speichern(); haptik('doppelt'); ui.offen[id] = false; ui.auf[id] = false; neu();
+    } }, 'Eintrag löschen'));
     karte.append(panel);
     return karte;
   }
