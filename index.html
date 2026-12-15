@@ -123,7 +123,7 @@ td, th { padding: 6px 4px; border-bottom: 1px solid var(--linie); text-align: le
 input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: center; }
 /* Rückmeldung beim Antippen: Knöpfe drücken sich ein, Felder leuchten im Akzent */
 html { -webkit-tap-highlight-color: transparent; }
-button, .chip, .tag, .listenzeile, .kopf, .schalter { touch-action: manipulation; }
+* { touch-action: manipulation; } /* kein Doppeltipp-Zoom, Zwei-Finger-Zoom bleibt */
 button, .chip, .tag, .listenzeile { transition: transform .08s ease-out, filter .08s ease-out, background-color .15s, border-color .15s, box-shadow .15s; }
 button:active, .chip:active, .tag:active, .listenzeile:active { transform: scale(.95); filter: brightness(.85); }
 .nav button:active { transform: scale(.92); filter: brightness(1.3); }
