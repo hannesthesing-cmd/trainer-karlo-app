@@ -98,7 +98,7 @@
     const gespeichert = S.rows.filter((r) => r.uebung === cfg.name && r.datum === datum).sort((a, b) => a.satz - b.satz);
     const id = cfg.name + datum;
     const karte = el('div', { class: 'karte uebung' + (gespeichert.length ? ' fertig' : '') });
-    const neu = () => karte.replaceWith(uebungKarte(cfg, datum));
+    const neu = () => { karte.replaceWith(uebungKarte(cfg, datum)); fortschrittNeu(); };
     const koerper = cfg.schritt_kg === null; // Körpergewichtsübung ohne kg-Steigerung (Dead Bug, Box Jumps, Drop-Landings)
 
     // Eingetragene Übung: standardmäßig eine Zeile mit Name und Ergebnis, Antippen klappt die Karte auf
@@ -124,7 +124,7 @@
     } else {
       karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)),
         el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh), tauschKnopf));
-      if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
+      if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.kurz || emp.hinweis));
     }
 
     if (gespeichert.length) {
@@ -213,6 +213,17 @@
   const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumKurz(x.datum) + ' · ' : '') +
     [x.heim === null ? null : (x.heim ? 'Heim' : 'Auswärts'), x.gegner || (x.eigen ? 'eigener Eintrag' : '')].filter(Boolean).join(' · ');
 
+  /** „3 von 10 eingetragen“ samt Balken im Kopf der Tagesansicht, wird nach jedem Eintrag neu gerechnet */
+  function fortschrittNeu() {
+    const f = document.querySelector('.fortschritt');
+    if (!f) return;
+    const heutige = sichtbareUebungen(TAGE[L.wochentag(ui.datum)]);
+    const fertig = heutige.filter((u) => S.rows.some((r) => r.uebung === u.name && r.datum === ui.datum)).length;
+    f.querySelector('.fortschritt-text').textContent = fertig + ' von ' + heutige.length + ' eingetragen';
+    f.querySelector('.fortschritt-balken div').style.width = (heutige.length ? Math.round(100 * fertig / heutige.length) : 0) + '%';
+    f.classList.toggle('komplett', fertig === heutige.length);
+  }
+
   function trainingAnsicht() {
     const wurzel = el('div', {});
     ui.datum = naechsterKrafttag(ui.datum);
@@ -242,11 +253,13 @@
     const tag = TAGE[wt];
     // Tagesnamen gibt es nur im Beispiel-Plan; sonst steht nur der Wochentag da
     const titel = L.einstellungen().tagesnamen[tag] || null;
-    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')));
     const heutige = sichtbareUebungen(tag);
+    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')));
+    if (heutige.length) wurzel.append(el('div', { class: 'fortschritt' }, el('div', { class: 'fortschritt-text leise' }), el('div', { class: 'fortschritt-balken' }, el('div', {}))));
     if (!UEB.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Es ist noch kein Trainingsplan eingerichtet. Importiere deinen Plan im Reiter Verlauf unter „Plan ändern“.'));
     else if (!heutige.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' ist im Plan keine Übung eingetragen. Ändere den Plan im Reiter Verlauf oder die Krafttage in den Einstellungen.'));
     heutige.forEach((u) => wurzel.append(uebungKarte(u, ui.datum)));
+    setTimeout(fortschrittNeu, 0);   // erst nach dem Einfügen in die Seite
     return wurzel;
   }
 

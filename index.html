@@ -45,6 +45,10 @@ h2 { font-size: 17px; margin: 0 0 6px; }
 .badge.halten, .badge.manuell { background: var(--grau-bg); color: var(--text); }
 .badge.senken { background: var(--rot-bg); color: var(--rot); }
 .badge.deload { background: var(--grau-bg); color: var(--text); border: 1px solid var(--akzent); }
+.fortschritt { margin: 2px 0 10px; }
+.fortschritt-balken { height: 4px; border-radius: 2px; background: var(--linie); margin-top: 4px; overflow: hidden; }
+.fortschritt-balken div { height: 100%; width: 0; background: var(--gruen); border-radius: 2px; transition: width .2s; }
+.fortschritt.komplett .fortschritt-text { color: var(--gruen); }
 .banner { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 15px; }
 .banner.gelb { background: var(--grau-bg); color: var(--text); border: 1px solid var(--akzent); }
 .banner.rot { background: var(--rot-bg); color: var(--rot); }

@@ -248,7 +248,17 @@
       hinweis = (typ === 'deload' ? 'Deload-Woche' : 'Spielwoche, Beine leicht') +
         ': Gewicht halten, etwa 40 % weniger Sätze. ' + (b.status === 'steigern' ? 'Die Steigerung folgt danach.' : '');
     }
-    return { gewicht, saetze, wdh: zielText, status, hinweis: hinweis.trim() };
+    return { gewicht, saetze, wdh: zielText, status, hinweis: hinweis.trim(), kurz: reduziert ? hinweis.trim() : kurzHinweis(cfg, basis.saetze, b, gewicht) };
+  }
+
+  /** Kurzform des Hinweises für die Übungskarte: „Zuletzt 110 kg · 3/3/3/3 → zu schwer, nimm 102,5 kg“ */
+  function kurzHinweis(cfg, saetze, b, naechstes) {
+    if (!['senken', 'halten', 'steigern'].includes(b.status) || !/^Letztes Mal \d/.test(b.text)) return b.text;
+    const reps = saetze.filter((s) => s.gewicht === b.top).map((s) => s.reps).join('/');
+    const zuletzt = 'Zuletzt ' + gewichtText(cfg, b.top) + ' · ' + reps + ' → ';
+    if (b.status === 'senken') return zuletzt + 'zu schwer, ' + (cfg.unterstuetzt ? 'mehr Unterstützung' : 'nimm ' + gewichtText(cfg, naechstes));
+    if (b.status === 'steigern') return zuletzt + 'geschafft, ' + (cfg.unterstuetzt && b.top < 0 ? 'jetzt ' + fmt(schritt(cfg, b.top)) + ' kg weniger Unterstützung' : 'jetzt +' + fmt(schritt(cfg, b.top)) + ' kg');
+    return zuletzt + b.text.replace(/^Letztes Mal [^–]*– /, '').replace('obere Wiederholungszahl in allen Sätzen schaffen', 'obere Wdh. in allen Sätzen schaffen');
   }
 
   // ---------- Trainingsplan als Datei (JSON) ----------
