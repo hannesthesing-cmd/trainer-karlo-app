@@ -285,6 +285,22 @@
       speichern(); haptik('ok'); ui.offen[id] = false; neu();
     });
     panel.append(speicherKnopf);
+    // Falsch eingetragen (z. B. am falschen Tag): Eintrag dieser Übung an diesem Tag wieder austragen
+    if (gespeichert.length) {
+      // Zwei Tipps statt Systemdialog (confirm wird in eingebetteten Seiten und manchen Handy-Browsern blockiert)
+      const loeschen = el('button', { class: 'knopf rot voll', style: 'margin-top:8px' }, 'Eintrag löschen');
+      let scharf = false;
+      loeschen.addEventListener('click', () => {
+        if (!scharf) {
+          scharf = true; loeschen.textContent = 'Wirklich löschen? Nochmal tippen (' + gespeichert.length + ' Sätze, ' + datumKurz(datum) + ')';
+          setTimeout(() => { scharf = false; loeschen.textContent = 'Eintrag löschen'; }, 5000);
+          return;
+        }
+        S.rows = S.rows.filter((r) => !(r.uebung === cfg.name && r.datum === datum));
+        speichern(); haptik('doppelt'); ui.offen[id] = false; ui.auf[id] = false; neu();
+      });
+      panel.append(loeschen);
+    }
     karte.append(panel);
     return karte;
   }
