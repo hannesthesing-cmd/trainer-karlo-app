@@ -602,6 +602,117 @@
     return rows.filter((r) => r.uebung === name).sort((a, b) => (a.datum < b.datum ? -1 : 1)).map((r) => ({ datum: r.datum, wert: r.gewicht }));
   }
 
+  // ---------- Wochenreview (gleiche Regeln wie wochenreview.py) ----------
+  const mittel = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const topUndArbeit = (saetze) => { const top = Math.max(...saetze.map((s) => s.gewicht)); return { top, arbeit: saetze.filter((s) => s.gewicht === top) }; };
+
+  /** Einträge der Krafttage nach Woche (Montag) und Übung: { 'JJJJ-MM-TT': { Übung: [Sätze] } } */
+  function wochenDaten(rows, plan) {
+    const namen = new Set(plan.map((u) => u.name));
+    const daten = {};
+    rows.filter((r) => namen.has(r.uebung)).forEach((r) => {
+      const w = montag(r.datum);
+      ((daten[w] = daten[w] || {})[r.uebung] = (daten[w] || {})[r.uebung] || []).push(r);
+    });
+    return daten;
+  }
+
+  /** Neuestes Montag-Datum mit Krafteinträgen (oder null) */
+  function letzteDatenwoche(rows, plan) {
+    const w = Object.keys(wochenDaten(rows, plan)).sort();
+    return w.length ? w[w.length - 1] : null;
+  }
+
+  /** Vergleich mit der letzten Nicht-Deload-Woche (bis zu 3 Wochen zurück): { verglichen, schlechter } */
+  function leistungsabfall(daten, woche) {
+    let verglichen = 0; let schlechter = 0;
+    Object.keys(daten[woche] || {}).forEach((name) => {
+      const { top, arbeit } = topUndArbeit(daten[woche][name]);
+      for (let k = 1; k <= 3; k++) {
+        const vw = addTage(woche, -7 * k);
+        if (daten[vw] && daten[vw][name] && wochentyp(vw) !== 'deload') {
+          const v = topUndArbeit(daten[vw][name]);
+          verglichen++;
+          if (top < v.top || (top === v.top && mittel(arbeit.map((s) => s.reps)) <= mittel(v.arbeit.map((s) => s.reps)) - 1)) schlechter++;
+          break;
+        }
+      }
+    });
+    return { verglichen, schlechter };
+  }
+
+  /** Warnungen zu Körpergewicht und Sprunghöhe. Nur mit frischen Messwerten (Gewicht: 14 Tage, Sprunghöhe: 35 Tage vor Wochenende). */
+  function koerperWarnungen(rows, woche) {
+    const ende = addTage(woche, 6);
+    const warn = [];
+    const bis = (name) => rows.filter((r) => r.uebung === name && r.datum <= ende).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+    const gw = bis('Körpergewicht');
+    if (gw.length && gw[gw.length - 1].datum >= addTage(ende, -14)) {
+      const nach = {};
+      gw.forEach((r) => { (nach[montag(r.datum)] = nach[montag(r.datum)] || []).push(r.gewicht); });
+      const ws = Object.keys(nach).sort();
+      if (ws.length > 1) {
+        const cur = ws[ws.length - 1]; const prev = ws[ws.length - 2];
+        const wochen = Math.round((ms(cur) - ms(prev)) / (7 * TAG_MS));
+        const proz = (mittel(nach[cur]) / mittel(nach[prev]) - 1) * 100 / wochen;
+        if (proz < -0.5) warn.push('Körpergewicht fällt schneller als 0,5 % pro Woche (' + fmt(Math.round(proz * 100) / 100) + ' %). Mehr essen.');
+      }
+    }
+    const sh = bis('Sprunghöhe');
+    if (sh.length && sh[sh.length - 1].datum >= addTage(ende, -35)) {
+      const best = Math.max(...sh.map((r) => r.gewicht));
+      const letzter = sh[sh.length - 1].gewicht;
+      if (letzter <= best - 2) warn.push('Sprunghöhe ' + fmt(best - letzter) + ' cm unter deiner Bestmarke. Erholung und Essen prüfen.');
+    }
+    return warn;
+  }
+
+  /** Auswertung einer Trainingswoche (woche = Montag).
+      -> { woche, typ, hatDaten, deloadWoche, gruppen: {steigern, senken, halten, manuell: [{name, text}]},
+           deload: { ja, gruende, naechste, naechsterTyp }, abfall, schmerz: [{datum, uebung, notiz}], warnungen } */
+  function wochenreview(rows, plan, woche) {
+    const daten = wochenDaten(rows, plan);
+    const typ = woche < E.start ? 'vor Start' : wochentyp(woche);
+    const naechste = addTage(woche, 7);
+    const naechsterTyp = wochentyp(naechste);
+    const hatDaten = !!daten[woche];
+    const gruppen = { steigern: [], senken: [], halten: [], manuell: [] };
+    const deloadWoche = typ === 'deload';
+    if (hatDaten && !deloadWoche) {
+      plan.filter((u) => daten[woche][u.name]).forEach((cfg) => {
+        const sl = daten[woche][cfg.name];
+        const b = beurteile(cfg, sl);
+        const { top, arbeit } = topUndArbeit(sl);
+        const rpes = arbeit.map((s) => s.rpe).filter((r) => r !== null && r !== undefined && r !== '');
+        const ist = arbeit.length + ' Sätze bei ' + gewichtText(cfg, top) + ': ' + arbeit.map((s) => s.reps).join('/') + ' Wdh.';
+        let status = b.status; let text = b.text;
+        if (status === 'steigern') {
+          const neu = top + schritt(cfg, top);
+          text = (cfg.unterstuetzt ? gewichtText(cfg, top) + ' → ' + gewichtText(cfg, neu) : fmt(top) + ' → ' + fmt(neu) + ' kg') +
+            ' (' + ist + (rpes.length ? ', RPE max. ' + fmt(Math.max(...rpes)) : '') + ')';
+          if (typ === 'spielwoche' && E.beinTag && cfg.tag === E.beinTag) { status = 'halten'; text += ' – Spielwoche, Beine bewusst leicht'; }
+        } else if (status === 'senken') {
+          if (cfg.unterstuetzt) text = ist + ' – zu schwer, mehr Unterstützung';
+          else { const z = senkenAuf(cfg, sl); text = ist + ' – zu schwer: für ' + cfg.wdh_min + ' Wdh. passen ca. ' + fmt(z.gewicht) + ' kg (Schätzwert' + (z.begrenzt ? ', höchstens ca. 15 % weniger pro Einheit' : '') + ')'; }
+        } else if (status === 'halten' && !sl.some((s) => schmerz(s.notiz))) text = ist + ' – ' + text.replace(/^Letztes Mal [^–]*– /, '');
+        gruppen[status].push({ name: cfg.name, text });
+      });
+    }
+    const gruende = [];
+    if (naechsterTyp === 'deload') gruende.push('laut Kalender geplant');
+    const abfall = hatDaten && !deloadWoche ? leistungsabfall(daten, woche) : { verglichen: 0, schlechter: 0 };
+    if (abfall.verglichen >= 4 && abfall.schlechter / abfall.verglichen >= 0.4) gruende.push('Leistungsabfall: ' + abfall.schlechter + ' von ' + abfall.verglichen + ' Übungen schlechter als in der Vorwoche');
+    if (hatDaten && !deloadWoche) {
+      const rpes = [].concat(...Object.values(daten[woche])).map((s) => s.rpe).filter((r) => r !== null && r !== undefined && r !== '');
+      if (rpes.length >= 10 && mittel(rpes) >= 9) gruende.push('Ø RPE ' + fmt(Math.round(mittel(rpes) * 10) / 10) + ': du bist dauerhaft am Limit');
+    }
+    const schmerzHits = [];
+    Object.keys(daten[woche] || {}).forEach((n) => daten[woche][n].forEach((s) => { if (schmerz(s.notiz) && !schmerzHits.some((h) => h.datum === s.datum && h.uebung === n && h.notiz === s.notiz)) schmerzHits.push({ datum: s.datum, uebung: n, notiz: s.notiz }); }));
+    if (schmerzHits.length) gruende.push('Schmerz-Notizen: Plan anpassen');
+    return { woche, typ, hatDaten, deloadWoche, gruppen, abfall, schmerz: schmerzHits, warnungen: koerperWarnungen(rows, woche),
+      deload: { ja: gruende.length > 0, gruende, naechste, naechsterTyp } };
+  }
+
   // ---------- Ausdauer (Laufen, Radfahren) ----------
   const tempoKmh = (km, min) => (km > 0 && min > 0 ? km / (min / 60) : null);
   /** Pace als Text: Laufen „5:30 min/km · 10,9 km/h“, Radfahren „24,5 km/h“ */
@@ -817,6 +928,6 @@
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
-    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte,
+    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
   };
 });

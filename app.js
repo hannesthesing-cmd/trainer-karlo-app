@@ -483,6 +483,43 @@
       eigen ? el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Trainingsplan wirklich entfernen? Deine Trainingseinträge bleiben erhalten.')) { S.plan = []; UEB = []; ui.alt = {}; ui.offen = {}; speichern(); ui.meldung = 'Plan entfernt.'; render(); } } }, 'Plan entfernen') : null);
   }
 
+  // ---------- Wochenreview (Reiter Verlauf) ----------
+  function wochenreviewKarte() {
+    if (!UEB.length) return null;
+    if (!ui.reviewWoche) ui.reviewWoche = L.letzteDatenwoche(S.rows, UEB) || L.montag(heute);
+    const w = ui.reviewWoche;
+    const r = L.wochenreview(S.rows, UEB, w);
+    const ende = L.addTage(w, 6);
+    const kopf = el('div', { class: 'zeile spreizen' },
+      el('button', { class: 'knopf leise', 'aria-label': 'Vorherige Woche', onclick: () => { ui.reviewWoche = L.addTage(w, -7); render(); } }, '◀'),
+      el('div', { style: 'text-align:center' }, el('b', {}, datumKurz(w) + ' – ' + datumKurz(ende)),
+        el('div', { class: 'leise' }, r.typ === 'vor Start' ? 'Vor dem Planstart' : TYP_NAME[r.typ])),
+      el('button', { class: 'knopf leise', 'aria-label': 'Nächste Woche', onclick: () => { ui.reviewWoche = L.addTage(w, 7); render(); } }, '▶'));
+    const karte = el('div', { class: 'karte' }, el('h2', {}, 'Wochenreview'),
+      el('div', { class: 'leise' }, 'Was diese Woche gut lief und was als Nächstes ansteht. Rechnet nach denselben Regeln wie die Empfehlung im Reiter Training.'), kopf);
+    if (!r.hatDaten) karte.append(el('div', { class: 'leise', style: 'margin-top:8px' }, 'Keine Krafteinheiten in dieser Woche.'));
+    else if (r.deloadWoche) karte.append(el('div', { class: 'banner gelb', style: 'margin-top:8px' }, 'Deload-Woche: keine Steigerung. Danach geht es mit den Gewichten der letzten Aufbauwoche weiter.'));
+    else {
+      [['steigern', 'Steigern'], ['senken', 'Leichter'], ['halten', 'Halten'], ['manuell', 'Selbst entscheiden']].forEach(([k, titel]) => {
+        if (!r.gruppen[k].length) return;
+        karte.append(el('div', { style: 'margin-top:10px' }, el('span', { class: 'badge ' + k }, titel + ' (' + r.gruppen[k].length + ')'),
+          r.gruppen[k].map((x) => el('div', { style: 'margin:6px 0' }, el('b', {}, x.name), el('div', { class: 'leise' }, x.text)))));
+      });
+    }
+    if (r.hatDaten && !r.deloadWoche) {
+      karte.append(r.deload.ja
+        ? el('div', { class: 'banner gelb', style: 'margin-top:10px' }, el('b', {}, 'Nächste Woche Deload oder leichter: '), r.deload.gruende.join('; ') + '.',
+          r.deload.naechsterTyp === 'deload' ? '' : el('div', { class: 'leise' }, 'Das ist nur ein Hinweis. Der Deload-Kalender bleibt, wie er ist. Du kannst die Woche trotzdem leichter machen.'))
+        : el('div', { class: 'leise', style: 'margin-top:10px' }, 'Deload-Check: nicht nötig. Nächste Woche: ' + TYP_NAME[r.deload.naechsterTyp] + '.'));
+    }
+    if (r.schmerz.length) {
+      karte.append(el('div', { class: 'banner rot', style: 'margin-top:10px' }, el('b', {}, 'Schmerz notiert: '),
+        r.schmerz.map((x) => datumKurz(x.datum) + ' ' + x.uebung + ' („' + x.notiz + '“)').join('; ') + '. Nicht steigern, Belastung anpassen. Bei Knie- oder Gelenkschmerz, Schwellung oder wenn es länger als eine Woche anhält: Arzt oder Physio.'));
+    }
+    r.warnungen.forEach((x) => karte.append(el('div', { class: 'banner gelb', style: 'margin-top:10px' }, x)));
+    return karte;
+  }
+
   // ---------- Kalender und Kurven ----------
   function kalenderKarte() {
     const tage = L.monatsTage(ui.monat);
@@ -655,6 +692,7 @@
     if (!speicherOk) wurzel.append(el('div', { class: 'banner rot' }, 'Speichern im Browser ist nicht möglich (privater Modus?). Deine Eingaben gehen verloren. Exportiere regelmäßig.'));
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     wurzel.append(kalenderKarte());
+    const wr = wochenreviewKarte(); if (wr) wurzel.append(wr);
     wurzel.append(ui.verlaufUebung ? uebungsDetail(ui.verlaufUebung) : uebungsListe());
     wurzel.append(messwertBereich(render));
 
