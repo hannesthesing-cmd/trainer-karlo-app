@@ -189,7 +189,11 @@
 
   /* Unterstützte Übungen (Klimmzug-Maschine): Unterstützung wird als NEGATIVES Gewicht gespeichert
      (-40 = 40 kg Unterstützung, 0 = Eigengewicht, +2,5 = Zusatzlast). Steigern heißt dann: weniger Unterstützung. */
-  function schritt(cfg, top) { return cfg.unterstuetzt && top >= 0 ? 2.5 : cfg.schritt_kg; }
+  function schritt(cfg, top) {
+    if (!cfg.unterstuetzt) return cfg.schritt_kg;
+    if (top >= 0) return 2.5;                       // Eigengewicht und Zusatzlast: kleine Schritte
+    return Math.min(cfg.schritt_kg, -top);          // nie über Eigengewicht (0) hinaus: erst Eigengewicht, dann Zusatzlast
+  }
   function gewichtText(cfg, g) {
     if (g === 0) return 'Eigengewicht';
     if (hatHoehe(cfg)) return fmt(g) + ' cm';
