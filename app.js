@@ -54,7 +54,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, uebungenOffen: false, mArt: 'Training', sport: null };
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, uebungenOffen: false, mArt: 'Training', sport: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -97,30 +97,38 @@
     const emp = L.empfehlung(cfg, verlauf, datum);
     const gespeichert = S.rows.filter((r) => r.uebung === cfg.name && r.datum === datum).sort((a, b) => a.satz - b.satz);
     const id = cfg.name + datum;
-    const karte = el('div', { class: 'karte' + (gespeichert.length ? ' fertig' : '') });
+    const karte = el('div', { class: 'karte uebung' + (gespeichert.length ? ' fertig' : '') });
     const neu = () => karte.replaceWith(uebungKarte(cfg, datum));
     const koerper = cfg.schritt_kg === null; // Körpergewichtsübung ohne kg-Steigerung (Dead Bug, Box Jumps, Drop-Landings)
 
-    karte.append(el('div', { class: 'zeile spreizen' },
-      el('h2', {}, cfg.name),
-      koerper && emp.status !== 'deload' ? null : el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status])));
+    // Eingetragene Übung: standardmäßig eine Zeile mit Name und Ergebnis, Antippen klappt die Karte auf
+    const zu = gespeichert.length && !ui.offen[id] && !ui.auf[id];
+    const ergebnis = gespeichert.length
+      ? (koerper ? gespeichert.map((r) => r.reps).join('/') + ' Wdh.' : gewichtText(cfg, gespeichert[0].gewicht) + ' × ' + gespeichert.map((r) => r.reps).join('/')) : '';
+    const kopf = gespeichert.length && !ui.offen[id]
+      ? el('button', { class: 'kopf', 'aria-expanded': String(!zu), onclick: () => { ui.auf[id] = !ui.auf[id]; neu(); } },
+        el('h2', {}, cfg.name), el('span', { class: 'ergebnis' }, '✓ ', ergebnis, el('span', { class: 'pfeil' }, zu ? '▾' : '▴')))
+      : el('div', { class: 'zeile spreizen' }, el('h2', {}, cfg.name),
+        koerper && emp.status !== 'deload' ? null : el('span', { class: 'badge ' + emp.status }, STATUS_NAME[emp.status]));
+    karte.append(kopf);
+    if (zu) {
+      if (gespeichert.some((r) => L.schmerz(r.notiz))) karte.append(el('div', { class: 'banner rot' }, 'Schmerz notiert: nicht steigern, Belastung anpassen. Karte antippen für den ganzen Hinweis.'));
+      return karte;
+    }
     const paar = paarFuer(cfg.name);
     const anderes = paar ? paar.find((n) => n !== cfg.name) : null;
-    karte.append(el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh),
-      paar ? el('button', { class: 'tausch', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } }, '⇄ ' + anderes) : null));
+    const tauschKnopf = paar ? el('button', { class: 'tausch', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } }, '⇄ ' + anderes) : null;
     if (koerper) {
-      karte.append(el('div', { class: 'gewicht' }, 'Körpergewicht'));
-      if (!gespeichert.length) karte.append(el('div', { class: 'leise' }, 'Steigere über saubere Technik, Tempo oder Höhe und halte es in der Notiz fest (z. B. Box 60 cm).'));
+      // Zahl zuerst: Sätze × Wiederholungen, „Körpergewicht“ nur als kleines Etikett
+      karte.append(el('div', { class: 'gewicht' }, emp.wdh), el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Körpergewicht'), tauschKnopf));
     } else {
-      karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)));
+      karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)),
+        el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh), tauschKnopf));
       if (!gespeichert.length && emp.status !== 'start') karte.append(el('div', { class: 'leise' }, emp.hinweis));
     }
 
     if (gespeichert.length) {
-      const reps = gespeichert.map((r) => r.reps).join('/');
-      if (koerper) karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', reps, ' Wdh.'));
-      else {
-        karte.append(el('div', { class: 'banner blau' }, '✓ Eingetragen: ', gewichtText(cfg, gespeichert[0].gewicht), ' × ', reps));
+      if (!koerper) {
         const nach = L.empfehlung(cfg, L.verlaufFuer(S.rows, cfg.name), L.addTage(datum, 7));
         karte.append(el('div', { class: 'leise' }, 'Nächstes Mal: ', nach.gewicht === null ? '–' : gewichtText(cfg, nach.gewicht),
           nach.status === 'deload' ? ' (Deload-Woche)' : ''));
