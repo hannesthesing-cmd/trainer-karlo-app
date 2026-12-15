@@ -1,9 +1,9 @@
 /* Offline-Cache: erst Cache, im Hintergrund aktualisieren. Version erhöhen, wenn sich Dateien ändern. */
-const CACHE = 'trainer-karlo-v26';
+const CACHE = 'trainer-karlo-v27';
 const DATEIEN = ['./', 'index.html', 'app.js', 'logik.js', 'warmup.js', 'manifest.json', 'icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

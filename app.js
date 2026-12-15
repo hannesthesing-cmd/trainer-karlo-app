@@ -1014,7 +1014,19 @@
   }
   render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Neue Version erkannt: Seite von selbst neu laden (nicht mitten in einer Eingabe), damit nicht erst der zweite Start sie zeigt
+    const hatteWorker = !!navigator.serviceWorker.controller;
+    let nachladen = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hatteWorker || nachladen) return;
+      nachladen = true;
+      const tippt = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
+      if (!tippt()) location.reload();
+      else document.addEventListener('focusout', () => setTimeout(() => location.reload(), 300), { once: true });
+    });
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();
