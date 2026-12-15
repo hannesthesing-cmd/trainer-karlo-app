@@ -54,7 +54,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, uebungenOffen: false, mArt: 'Training', sport: null };
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -593,14 +593,19 @@
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
 
-  function diagramm(punkte) {
+  /** opt: { modus: 'monat'|'jahr'|'alles', ref } – bei Monat/Jahr zeigt die Achse den ganzen Zeitraum; im Jahr ohne Punkte, Pausen ab 2 Wochen unterbrechen die Linie */
+  function diagramm(punkte, opt) {
+    const modus = (opt && opt.modus) || 'alles';
+    const ref = opt && opt.ref;
     const NS = 'http://www.w3.org/2000/svg';
     const mk = (tag, a, text) => { const e = document.createElementNS(NS, tag); Object.entries(a || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text !== undefined) e.textContent = text; return e; };
     const B = 320, H = 190, l = 40, r = 12, t = 12, u = 28;
     const svg = mk('svg', { viewBox: '0 0 ' + B + ' ' + H, class: 'diagramm', role: 'img', 'aria-label': 'Verlauf über die Zeit' });
     const tag = 86400000;
     let x0 = Date.parse(punkte[0].datum + 'T00:00:00Z'); let x1 = Date.parse(punkte[punkte.length - 1].datum + 'T00:00:00Z');
-    if (x1 - x0 < 7 * tag) { const mitte = (x0 + x1) / 2; x0 = mitte - 3.5 * tag; x1 = mitte + 3.5 * tag; }
+    if (modus === 'monat') { const [j, m] = ref.split('-').map(Number); x0 = Date.UTC(j, m - 1, 1); x1 = Date.UTC(j, m, 0); }
+    else if (modus === 'jahr') { x0 = Date.UTC(Number(ref), 0, 1); x1 = Date.UTC(Number(ref), 11, 31); }
+    else if (x1 - x0 < 7 * tag) { const mitte = (x0 + x1) / 2; x0 = mitte - 3.5 * tag; x1 = mitte + 3.5 * tag; }
     const ys = punkte.map((p) => p.wert);
     let lo = Math.min(...ys); let hi = Math.max(...ys);
     const spanne = hi - lo || Math.max(1, Math.abs(hi) * 0.1);
@@ -612,9 +617,21 @@
       svg.append(mk('line', { x1: l, x2: B - r, y1: Y(v), y2: Y(v), class: 'achse' }), mk('text', { x: l - 4, y: Y(v) + 4, 'text-anchor': 'end', class: 'beschr' }, fmt(Math.round(v * 10) / 10)));
     });
     const kurz = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4);
-    svg.append(mk('text', { x: l, y: H - 8, class: 'beschr' }, kurz(punkte[0].datum)),
-      mk('text', { x: B - r, y: H - 8, 'text-anchor': 'end', class: 'beschr' }, kurz(punkte[punkte.length - 1].datum)));
-    if (punkte.length > 1) svg.append(mk('polyline', { points: punkte.map((p) => X(p.datum) + ',' + Y(p.wert)).join(' '), class: 'kurve' }));
+    const XT = (ms) => l + ((ms - x0) / (x1 - x0)) * (B - l - r);
+    if (modus === 'jahr') {
+      MONATE.forEach((n, i) => svg.append(mk('text', { x: XT(Date.UTC(Number(ref), i, 1)), y: H - 8, class: 'beschr' }, n.slice(0, 3))));
+    } else if (modus === 'monat') {
+      [1, 8, 15, 22, 29].filter((d) => x0 + (d - 1) * tag <= x1).forEach((d) => svg.append(mk('text', { x: XT(x0 + (d - 1) * tag), y: H - 8, 'text-anchor': d === 1 ? 'start' : 'middle', class: 'beschr' }, d + '.')));
+    } else {
+      svg.append(mk('text', { x: l, y: H - 8, class: 'beschr' }, kurz(punkte[0].datum)),
+        mk('text', { x: B - r, y: H - 8, 'text-anchor': 'end', class: 'beschr' }, kurz(punkte[punkte.length - 1].datum)));
+    }
+    // Pausen (mehr als 2 Wochen Abstand zwischen zwei Einträgen) unterbrechen die Linie, sonst sieht Urlaub wie Fortschritt aus
+    L.segmente(punkte, modus === 'monat' ? Infinity : 14).forEach((teil) => {
+      if (teil.length > 1) svg.append(mk('polyline', { points: teil.map((p) => X(p.datum) + ',' + Y(p.wert)).join(' '), class: 'kurve' }));
+      else if (modus === 'jahr') svg.append(mk('circle', { cx: X(teil[0].datum), cy: Y(teil[0].wert), r: 2.5, class: 'punktkurve' }));
+    });
+    if (modus === 'jahr') return svg;   // Jahresansicht: keine Punkte zum Antippen
 
     // Antippen eines Punktes zeigt eine kleine Nachricht (Datum und was gemacht wurde), erneutes Antippen oder Tippen daneben blendet sie aus
     const tip = mk('g', { class: 'tip', visibility: 'hidden', 'pointer-events': 'none' });
@@ -666,7 +683,7 @@
     const cfg = UEB.find((x) => x.name === name);
     if (cfg && L.hatHoehe(cfg)) {
       const punkte = L.verlaufFuer(S.rows, cfg.name).map((v) => ({ datum: v.datum, wert: Math.max(...v.saetze.map((s) => s.gewicht)), info: [satzInfo(cfg, v.saetze)] })).filter((p) => p.wert > 0);
-      return { punkte, einheit: 'cm', cfg };
+      return { punkte, einheit: 'cm', cfg, art: 'max' };
     }
     if (cfg) {
       const verlauf = L.verlaufFuer(S.rows, cfg.name);
@@ -674,10 +691,10 @@
         const v = verlauf.find((x) => x.datum === p.datum);
         return { ...p, info: [satzInfo(cfg, v ? v.saetze : []), 'geschätztes Maximum ≈ ' + fmt(p.wert) + ' kg'] };
       });
-      return { punkte, einheit: 'kg', cfg };
+      return { punkte, einheit: 'kg', cfg, art: 'max' };
     }
     const einheit = MESSWERTE[name];
-    return { punkte: L.messwerte(S.rows, name).map((p) => ({ ...p, info: [fmt(p.wert) + ' ' + einheit] })), einheit, cfg: null };
+    return { punkte: L.messwerte(S.rows, name).map((p) => ({ ...p, info: [fmt(p.wert) + ' ' + einheit] })), einheit, cfg: null, art: 'mittel' };
   }
 
   function uebungsListe() {
@@ -713,15 +730,41 @@
         ? 'Wert = geschätztes Maximalgewicht aus Körpergewicht minus Unterstützung und Wiederholungen (bester Satz). Weniger Hilfe = höhere Kurve.'
         : 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Mehr Wiederholungen oder mehr Gewicht lassen die Kurve steigen.'));
     }
-    karte.append(diagramm(d.punkte));
-    const erster = d.punkte[0].wert; const letzter = d.punkte[d.punkte.length - 1].wert;
-    const best = Math.max(...d.punkte.map((p) => p.wert));
+    // Zeitraum: Monat, Jahr oder Alles (gilt für alle Kurven, springt beim Wechsel zum letzten Eintrag)
+    const alle = d.punkte;
+    const zr = ui.zeitraum;
+    const refAus = (m, p) => (m === 'monat' ? p.datum.slice(0, 7) : p.datum.slice(0, 4));
+    if (zr.modus !== 'alles') {
+      const erste = refAus(zr.modus, alle[0]); const letzte = refAus(zr.modus, alle[alle.length - 1]);
+      if (!zr.ref || zr.ref.length !== (zr.modus === 'monat' ? 7 : 4)) zr.ref = letzte;
+      if (zr.ref < erste) zr.ref = erste; if (zr.ref > letzte) zr.ref = letzte;   // nie außerhalb der Einträge dieser Übung
+    }
+    const waehle = (m) => () => { zr.modus = m; zr.ref = m === 'alles' ? null : refAus(m, alle[alle.length - 1]); render(); };
+    karte.append(el('div', { class: 'chips' }, [['monat', 'Monat'], ['jahr', 'Jahr'], ['alles', 'Alles']].map(([m, t]) =>
+      el('button', { class: 'chip' + (zr.modus === m ? ' aktiv' : ''), onclick: waehle(m) }, t))));
+    if (zr.modus !== 'alles') {
+      const erste = refAus(zr.modus, alle[0]); const letzte = refAus(zr.modus, alle[alle.length - 1]);
+      const schiebe = (n) => () => { zr.ref = zr.modus === 'monat' ? L.monatVerschieben(zr.ref, n) : String(Number(zr.ref) + n); render(); };
+      karte.append(el('div', { class: 'zeile spreizen' },
+        el('button', { class: 'knopf leise', 'aria-label': zr.modus === 'monat' ? 'Vorheriger Monat' : 'Vorheriges Jahr', disabled: zr.ref <= erste, onclick: schiebe(-1) }, '‹'),
+        el('b', {}, zr.modus === 'monat' ? MONATE[Number(zr.ref.slice(5)) - 1] + ' ' + zr.ref.slice(0, 4) : zr.ref),
+        el('button', { class: 'knopf leise', 'aria-label': zr.modus === 'monat' ? 'Nächster Monat' : 'Nächstes Jahr', disabled: zr.ref >= letzte, onclick: schiebe(1) }, '›')));
+    }
+    const imZeitraum = L.zeitraumPunkte(alle, zr.modus, zr.ref);
+    if (!imZeitraum.length) karte.append(el('div', { class: 'banner gelb' }, 'Keine Einträge in diesem Zeitraum.'));
+    else {
+      karte.append(diagramm(zr.modus === 'jahr' ? L.wochenPunkte(imZeitraum, d.art) : imZeitraum, { modus: zr.modus, ref: zr.ref }));
+      if (zr.modus === 'jahr') karte.append(el('div', { class: 'leise' }, 'Pro Woche ein Wert (' + (d.art === 'mittel' ? 'Durchschnitt' : 'bester Wert') + '). Pausen ab 2 Wochen unterbrechen die Linie.'));
+    }
+    const erster = imZeitraum.length ? imZeitraum[0].wert : null; const letzter = imZeitraum.length ? imZeitraum[imZeitraum.length - 1].wert : null;
+    const best = imZeitraum.length ? Math.max(...imZeitraum.map((p) => p.wert)) : null;
     const proz = erster ? Math.round((letzter / erster - 1) * 1000) / 10 : null;
+    const mit = (x) => (x === null ? '–' : fmt(x) + ' ' + d.einheit);
     karte.append(el('div', { class: 'zahlen' },
-      el('div', { class: 'zahl' }, el('b', {}, fmt(letzter) + ' ' + d.einheit), 'Zuletzt'),
-      el('div', { class: 'zahl' }, el('b', {}, fmt(best) + ' ' + d.einheit), 'Bestwert'),
-      el('div', { class: 'zahl' }, el('b', {}, d.punkte.length), d.punkte.length === 1 ? 'Eintrag' : 'Einträge'),
-      el('div', { class: 'zahl' }, el('b', {}, proz === null || d.punkte.length < 2 ? '–' : (proz > 0 ? '+' : '') + fmt(proz) + ' %'), 'seit Beginn')));
+      el('div', { class: 'zahl' }, el('b', {}, mit(letzter)), 'Zuletzt'),
+      el('div', { class: 'zahl' }, el('b', {}, mit(best)), 'Bestwert'),
+      el('div', { class: 'zahl' }, el('b', {}, imZeitraum.length), imZeitraum.length === 1 ? 'Eintrag' : 'Einträge'),
+      el('div', { class: 'zahl' }, el('b', {}, proz === null || imZeitraum.length < 2 ? '–' : (proz > 0 ? '+' : '') + fmt(proz) + ' %'), zr.modus === 'alles' ? 'seit Beginn' : 'im Zeitraum')));
     return karte;
   }
 

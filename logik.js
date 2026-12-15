@@ -621,6 +621,31 @@
     return rows.filter((r) => r.uebung === name).sort((a, b) => (a.datum < b.datum ? -1 : 1)).map((r) => ({ datum: r.datum, wert: r.gewicht }));
   }
 
+  // ---------- Zeitraum für Kurven (Monat, Jahr, Alles) ----------
+  /** Punkte [{datum, wert}] im gewählten Zeitraum. modus: 'monat' (ref 'JJJJ-MM') | 'jahr' (ref 'JJJJ') | 'alles' */
+  function zeitraumPunkte(punkte, modus, ref) {
+    if (modus === 'monat') return punkte.filter((p) => p.datum.slice(0, 7) === ref);
+    if (modus === 'jahr') return punkte.filter((p) => p.datum.slice(0, 4) === ref);
+    return punkte;
+  }
+  /** Ein Punkt pro Woche (Datum = Montag): art 'max' = bester Wert (Training), 'mittel' = Durchschnitt (Körperwerte) */
+  function wochenPunkte(punkte, art) {
+    const nach = {};
+    punkte.forEach((p) => { (nach[montag(p.datum)] = nach[montag(p.datum)] || []).push(p.wert); });
+    return Object.keys(nach).sort().map((w) => ({
+      datum: w, wert: art === 'mittel' ? Math.round(mittel(nach[w]) * 10) / 10 : Math.max(...nach[w]),
+    }));
+  }
+  /** Teilt Punkte in zusammenhängende Stücke: Liegen mehr als maxTage zwischen zwei Punkten (Pause, im Jahresverlauf mehr als 14 Tage), beginnt ein neues Stück. */
+  function segmente(punkte, maxTage) {
+    const teile = [];
+    punkte.forEach((p, i) => {
+      const luecke = i > 0 && (Date.parse(p.datum + 'T00:00:00Z') - Date.parse(punkte[i - 1].datum + 'T00:00:00Z')) / TAG_MS > maxTage;
+      if (i === 0 || luecke) teile.push([p]); else teile[teile.length - 1].push(p);
+    });
+    return teile;
+  }
+
   // ---------- Wochenreview (gleiche Regeln wie wochenreview.py) ----------
   const mittel = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const topUndArbeit = (saetze) => { const top = Math.max(...saetze.map((s) => s.gewicht)); return { top, arbeit: saetze.filter((s) => s.gewicht === top) }; };
@@ -947,6 +972,6 @@
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
-    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
+    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, zeitraumPunkte, wochenPunkte, segmente, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
   };
 });
