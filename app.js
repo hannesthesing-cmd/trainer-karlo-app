@@ -244,7 +244,22 @@
 
   // ---------- Mannschaftssport (Volleyball, Fußball) ----------
   const PRAEVENTION = ['Drop-Landings', 'Außenrotation Kabel', 'Reverse Fly', 'Einbeiniges Wadenheben'];
-  const WARMUPS = { volleyball: () => window.WARMUP_PHASEN || [], fussball: () => window.WARMUP_FUSSBALL || [] };
+  const WARMUPS = {
+    volleyball: () => window.WARMUP_PHASEN || [], fussball: () => window.WARMUP_FUSSBALL || [],
+    laufen: () => window.WARMUP_LAUFEN || [], radfahren: () => window.WARMUP_RADFAHREN || [] };
+
+  /** Warm-up und Kräftigung vor dem Training: eine Karte mit Überschrift, dann eine Karte pro Phase */
+  function warmupKarten(id) {
+    const phasen = WARMUPS[id] ? WARMUPS[id]() : [];
+    if (!phasen.length) return [];
+    const summe = phasen.reduce((a, ph) => a + (ph.minuten || 0), 0);
+    return [el('div', { class: 'karte' }, el('h2', {}, 'Warm-up und Kräftigung (ca. ' + summe + ' Min.)'),
+      el('div', { class: 'leise' }, 'Vor dem Training, ohne Geräte (höchstens ein Mini-Band, jede Übung geht auch ohne). Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen.'))]
+      .concat(phasen.map((ph) => el('div', { class: 'karte' },
+        el('div', { class: 'zeile spreizen' }, el('h2', {}, ph.name), el('span', { class: 'badge' }, ph.zeit || 'ca. ' + ph.minuten + ' Min.')),
+        ph.uebungen.map((u) => el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, u.name), el('span', { class: 'leise' }, u.dosis)),
+          el('div', { class: 'leise' }, u.hinweis))))));
+  }
 
   function mannschaftAnsicht(id) {
     const sp = L.SPORTARTEN[id];
@@ -280,14 +295,7 @@
           S.rows = S.rows.filter((x) => x !== r); speichern(); render();
         } }, 'Entfernen'))))) : null));
 
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Warm-up (ca. 14 Min.)'),
-      el('div', { class: 'leise' }, 'Vor Training und Spiel. Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen.')));
-    (WARMUPS[id] ? WARMUPS[id]() : []).forEach((ph) => {
-      wurzel.append(el('div', { class: 'karte' },
-        el('div', { class: 'zeile spreizen' }, el('h2', {}, ph.name), el('span', { class: 'badge' }, 'ca. ' + ph.minuten + ' Min.')),
-        ph.uebungen.map((u) => el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, u.name), el('span', { class: 'leise' }, u.dosis)),
-          el('div', { class: 'leise' }, u.hinweis)))));
-    });
+    warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const kraeft = id === 'volleyball' ? PRAEVENTION.map((n) => UEB.find((u) => u.name === n)).filter(Boolean) : [];
     if (kraeft.length) {
@@ -328,6 +336,7 @@
         S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
         speichern(); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
       } }, 'Speichern')));
+    warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const mo = L.montag(heute); const vor = L.addTage(mo, -7);
     const w1 = L.wochenUmfang(S.rows, id, mo); const w0 = L.wochenUmfang(S.rows, id, vor);
