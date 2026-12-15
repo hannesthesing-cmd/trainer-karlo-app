@@ -736,7 +736,8 @@
         mk('text', { x: B - r, y: H - 8, 'text-anchor': 'end', class: 'beschr' }, kurz(punkte[punkte.length - 1].datum)));
     }
     // Pausen (mehr als 2 Wochen Abstand zwischen zwei Einträgen) unterbrechen die Linie, sonst sieht Urlaub wie Fortschritt aus
-    L.segmente(punkte, modus === 'monat' ? Infinity : 14).forEach((teil) => {
+    // Körperwerte (Sprunghöhe, Gewicht …) misst man nur alle paar Wochen: dort bleibt die Linie durchgehend (opt.ohnePause)
+    L.segmente(punkte, modus === 'monat' || (opt && opt.ohnePause) ? Infinity : 14).forEach((teil) => {
       if (teil.length > 1) svg.append(mk('polyline', { points: teil.map((p) => X(p.datum) + ',' + Y(p.wert)).join(' '), class: 'kurve' }));
       else if (modus === 'jahr') svg.append(mk('circle', { cx: X(teil[0].datum), cy: Y(teil[0].wert), r: 2.5, class: 'punktkurve' }));
     });
@@ -803,7 +804,7 @@
       return { punkte, einheit: 'kg', cfg, art: 'max' };
     }
     const einheit = MESSWERTE[name];
-    return { punkte: L.messwerte(S.rows, name).map((p) => ({ ...p, info: [fmt(p.wert) + ' ' + einheit] })), einheit, cfg: null, art: 'mittel' };
+    return { punkte: L.messwerte(S.rows, name).map((p) => ({ ...p, info: [fmt(p.wert) + ' ' + einheit] })), einheit, cfg: null, art: 'mittel', messung: true };
   }
 
   function uebungsListe() {
@@ -862,8 +863,8 @@
     const imZeitraum = L.zeitraumPunkte(alle, zr.modus, zr.ref);
     if (!imZeitraum.length) karte.append(el('div', { class: 'banner gelb' }, 'Keine Einträge in diesem Zeitraum.'));
     else {
-      karte.append(diagramm(zr.modus === 'jahr' ? L.wochenPunkte(imZeitraum, d.art) : imZeitraum, { modus: zr.modus, ref: zr.ref }));
-      if (zr.modus === 'jahr') karte.append(el('div', { class: 'leise' }, 'Pro Woche ein Wert (' + (d.art === 'mittel' ? 'Durchschnitt' : 'bester Wert') + '). Pausen ab 2 Wochen unterbrechen die Linie.'));
+      karte.append(diagramm(zr.modus === 'jahr' ? L.wochenPunkte(imZeitraum, d.art) : imZeitraum, { modus: zr.modus, ref: zr.ref, ohnePause: !!d.messung }));
+      if (zr.modus === 'jahr') karte.append(el('div', { class: 'leise' }, 'Pro Woche ein Wert (' + (d.art === 'mittel' ? 'Durchschnitt' : 'bester Wert') + ').' + (d.messung ? '' : ' Pausen ab 2 Wochen unterbrechen die Linie.')));
     }
     const erster = imZeitraum.length ? imZeitraum[0].wert : null; const letzter = imZeitraum.length ? imZeitraum[imZeitraum.length - 1].wert : null;
     const best = imZeitraum.length ? Math.max(...imZeitraum.map((p) => p.wert)) : null;
