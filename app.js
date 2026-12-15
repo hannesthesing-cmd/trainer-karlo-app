@@ -99,12 +99,14 @@
     const id = cfg.name + datum;
     const karte = el('div', { class: 'karte uebung' + (gespeichert.length ? ' fertig' : '') });
     const neu = () => { karte.replaceWith(uebungKarte(cfg, datum)); fortschrittNeu(); };
+    const mitHoehe = L.hatHoehe(cfg);
+    const hoeheLetzte = mitHoehe ? L.letzteHoehe(S.rows, cfg.name, L.addTage(datum, -1)) : undefined;
     const koerper = cfg.schritt_kg === null; // Körpergewichtsübung ohne kg-Steigerung (Dead Bug, Box Jumps, Drop-Landings)
 
     // Eingetragene Übung: standardmäßig eine Zeile mit Name und Ergebnis, Antippen klappt die Karte auf
     const zu = gespeichert.length && !ui.offen[id] && !ui.auf[id];
     const ergebnis = gespeichert.length
-      ? (koerper ? gespeichert.map((r) => r.reps).join('/') + ' Wdh.' : gewichtText(cfg, gespeichert[0].gewicht) + ' × ' + gespeichert.map((r) => r.reps).join('/')) : '';
+      ? (koerper ? gespeichert.map((r) => r.reps).join('/') + ' Wdh.' + (mitHoehe && gespeichert[0].gewicht > 0 ? ' · ' + fmt(gespeichert[0].gewicht) + ' cm' : '') : gewichtText(cfg, gespeichert[0].gewicht) + ' × ' + gespeichert.map((r) => r.reps).join('/')) : '';
     const kopf = gespeichert.length && !ui.offen[id]
       ? el('button', { class: 'kopf', 'aria-expanded': String(!zu), onclick: () => { ui.auf[id] = !ui.auf[id]; neu(); } },
         el('h2', {}, cfg.name), el('span', { class: 'ergebnis' }, '✓ ', ergebnis, el('span', { class: 'pfeil' }, zu ? '▾' : '▴')))
@@ -120,7 +122,7 @@
     const tauschKnopf = paar ? el('button', { class: 'tausch', onclick: () => { ui.alt[paar[0]] = anderes === paar[0] ? paar[0] : anderes; render(); } }, '⇄ ' + anderes) : null;
     if (koerper) {
       // Zahl zuerst: Sätze × Wiederholungen, „Körpergewicht“ nur als kleines Etikett
-      karte.append(el('div', { class: 'gewicht' }, emp.wdh), el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Körpergewicht'), tauschKnopf));
+      karte.append(el('div', { class: 'gewicht' }, emp.wdh), el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, hoeheLetzte !== undefined ? (hoeheLetzte ? 'Zuletzt ' + fmt(hoeheLetzte) + ' cm' : 'Körpergewicht · Höhe beim Eintragen') : 'Körpergewicht'), tauschKnopf));
     } else {
       karte.append(el('div', { class: 'gewicht' }, emp.gewicht === null ? (cfg.unterstuetzt ? 'Unterstützung wählen' : 'Startgewicht wählen') : gewichtText(cfg, emp.gewicht)),
         el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, 'Ziel: ', emp.wdh), tauschKnopf));
@@ -162,7 +164,10 @@
 
     const schnell = koerper ? null : el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: emp.gewicht === null ? '' : String(L.anzeigeWert(cfg, emp.gewicht)).replace('.', ',') });
     if (cfg.unterstuetzt) panel.append(el('div', { class: 'banner blau' }, 'Maschine: Unterstützung in kg eintragen (0 = ohne Hilfe, Zusatzlast mit Minus, z. B. -2,5). Weniger Unterstützung = Fortschritt.'));
+    const hoehe = mitHoehe ? el('input', { type: 'text', inputmode: 'decimal', placeholder: 'cm', 'aria-label': 'Höhe in cm',
+      value: gespeichert.length && gespeichert[0].gewicht > 0 ? String(gespeichert[0].gewicht).replace('.', ',') : (hoeheLetzte ? String(hoeheLetzte).replace('.', ',') : '') }) : null;
     if (koerper) {
+      if (hoehe) panel.append(el('label', {}, 'Höhe der Box in cm (für alle Sätze)'), hoehe);
       panel.append(el('button', { class: 'knopf voll', onclick: () => { zeilen.forEach((z) => { z.r.value = String(cfg.wdh_max); }); } }, 'Alle Sätze wie geplant'),
         el('label', {}, 'Oder pro Satz: Wiederholungen · RPE (optional)'), liste,
         el('button', { class: 'text', onclick: () => { const i = zeilen.length; liste.append(satzZeile(i, null)); } }, '+ Satz'));
@@ -188,6 +193,7 @@
           const reps = zahl(z.r.value); let g = koerper ? null : zahl(z.g.value);
           if (reps === null && g === null) return;           // leere Zeile
           if (reps === null) { problem = 'Bei einem Satz fehlen die Wiederholungen.'; return; }
+          if (g === null && hoehe) g = zahl(hoehe.value);
           if (g === null) { if (cfg.schritt_kg === null || emp.gewicht === 0) g = 0; else { problem = 'Bei einem Satz fehlt das Gewicht.'; return; } }
           neue.push({ datum, uebung: cfg.name, satz: neue.length + 1, gewicht: L.speicherWert(cfg, g), reps: Math.round(reps),
             rpe: z.p.value === '' ? null : Number(z.p.value), notiz: '' });
@@ -648,7 +654,7 @@
   /** Kurztext zu einer Einheit: „70 kg × 6/6/6/6“ */
   function satzInfo(cfg, saetze) {
     if (!saetze.length) return '';
-    if (cfg.schritt_kg === null) return saetze.map((x) => x.reps).join('/') + ' Wdh.';
+    if (cfg.schritt_kg === null) return saetze.map((x) => x.reps).join('/') + ' Wdh.' + (L.hatHoehe(cfg) && saetze[0].gewicht > 0 ? ' · ' + gewichtText(cfg, saetze[0].gewicht) : '');
     const gew = [...new Set(saetze.map((x) => x.gewicht))];
     const rpe = saetze.map((x) => x.rpe).filter((x) => x !== null && x !== undefined);
     const text = gew.length === 1 ? gewichtText(cfg, gew[0]) + ' × ' + saetze.map((x) => x.reps).join('/')
@@ -658,6 +664,10 @@
 
   function kurvenDaten(name) {
     const cfg = UEB.find((x) => x.name === name);
+    if (cfg && L.hatHoehe(cfg)) {
+      const punkte = L.verlaufFuer(S.rows, cfg.name).map((v) => ({ datum: v.datum, wert: Math.max(...v.saetze.map((s) => s.gewicht)), info: [satzInfo(cfg, v.saetze)] })).filter((p) => p.wert > 0);
+      return { punkte, einheit: 'cm', cfg };
+    }
     if (cfg) {
       const verlauf = L.verlaufFuer(S.rows, cfg.name);
       const punkte = L.trainingswerte(S.rows, cfg).map((p) => {
@@ -671,7 +681,7 @@
   }
 
   function uebungsListe() {
-    const namen = UEB.filter((x) => x.schritt_kg !== null).map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
+    const namen = UEB.filter((x) => x.schritt_kg !== null || L.hatHoehe(x)).map((x) => x.name).concat(Object.keys(MESSWERTE)).filter((n) => S.rows.some((r) => r.uebung === n));
     if (!namen.length) return el('div', { class: 'karte' }, el('h2', {}, 'Übungen'), el('div', { class: 'leise' }, 'Sobald du etwas einträgst, erscheinen hier deine Übungen mit Kurve.'));
     // Eingeklappt, weil die Liste lang ist; der Zustand bleibt beim Zurückkehren von der Kurve erhalten
     const liste = el('details', { class: 'karte' }, el('summary', {}, el('b', {}, 'Übungen (' + namen.length + ')'), ' – tippe für die Kurven'),
@@ -697,7 +707,9 @@
       return karte;
     }
     if (d.cfg) {
-      karte.append(el('div', { class: 'leise' }, d.cfg.unterstuetzt
+      karte.append(el('div', { class: 'leise' }, L.hatHoehe(d.cfg)
+        ? 'Wert = Höhe der Box in cm (höchster Satz). Nur Tage mit eingetragener Höhe.'
+        : d.cfg.unterstuetzt
         ? 'Wert = geschätztes Maximalgewicht aus Körpergewicht minus Unterstützung und Wiederholungen (bester Satz). Weniger Hilfe = höhere Kurve.'
         : 'Wert = geschätztes Maximalgewicht aus Gewicht und Wiederholungen (bester Satz). Mehr Wiederholungen oder mehr Gewicht lassen die Kurve steigen.'));
     }

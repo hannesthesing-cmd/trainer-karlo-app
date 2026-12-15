@@ -139,6 +139,14 @@
   // ---------- Bewertung einer Einheit ----------
   const ALTERNATIVEN = [['Klimmzüge', 'Latzug'], ['Trap-Bar-Kreuzheben', 'Rumänisches Kreuzheben']];
   const PRO_SEITE = ['Pallof Press', 'Bulgarian Split Squat'];
+  // Körpergewichtsübungen, bei denen die Höhe in cm im Log-Feld „Gewicht“ steht (0 = keine Höhe angegeben)
+  const HOEHE = ['Box Jumps'];
+  const hatHoehe = (cfg) => !!cfg && HOEHE.includes(cfg.name);
+  /** Zuletzt eingetragene Höhe in cm (vor oder an `bis`), sonst null */
+  function letzteHoehe(rows, name, bis) {
+    const r = rows.filter((x) => x.uebung === name && x.gewicht > 0 && (!bis || x.datum <= bis)).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.satz - b.satz));
+    return r.length ? r[r.length - 1].gewicht : null;
+  }
 
   function schmerz(notiz) {
     const t = String(notiz || '').toLowerCase().replace(/\b(kein|keine|keinen|ohne)\s+\w*schmerz\w*/g, '');
@@ -183,6 +191,7 @@
   function schritt(cfg, top) { return cfg.unterstuetzt && top >= 0 ? 2.5 : cfg.schritt_kg; }
   function gewichtText(cfg, g) {
     if (g === 0) return 'Eigengewicht';
+    if (hatHoehe(cfg)) return fmt(g) + ' cm';
     if (cfg && cfg.unterstuetzt) return g < 0 ? fmt(-g) + ' kg Unterstützung' : '+' + fmt(g) + ' kg Zusatz';
     return fmt(g) + ' kg';
   }
@@ -935,7 +944,7 @@
 
   return {
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
