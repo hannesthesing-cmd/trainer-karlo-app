@@ -502,8 +502,13 @@
     else {
       [['steigern', 'Steigern'], ['senken', 'Leichter'], ['halten', 'Halten'], ['manuell', 'Selbst entscheiden']].forEach(([k, titel]) => {
         if (!r.gruppen[k].length) return;
-        karte.append(el('div', { style: 'margin-top:10px' }, el('span', { class: 'badge ' + k }, titel + ' (' + r.gruppen[k].length + ')'),
-          r.gruppen[k].map((x) => el('div', { style: 'margin:6px 0' }, el('b', {}, x.name), el('div', { class: 'leise' }, x.text)))));
+        // Eingeklappt, weil die Listen lang sind; der Zustand bleibt beim Blättern zwischen den Wochen erhalten
+        const gruppe = el('details', { style: 'margin-top:10px' },
+          el('summary', {}, el('span', { class: 'badge ' + k }, titel + ' (' + r.gruppen[k].length + ')'), el('span', { class: 'leise' }, ' – tippe zum Aufklappen')),
+          r.gruppen[k].map((x) => el('div', { style: 'margin:6px 0' }, el('b', {}, x.name), el('div', { class: 'leise' }, x.text))));
+        gruppe.open = !!(ui.reviewOffen && ui.reviewOffen[k]);
+        gruppe.addEventListener('toggle', () => { ui.reviewOffen = { ...ui.reviewOffen, [k]: gruppe.open }; });
+        karte.append(gruppe);
       });
     }
     if (r.hatDaten && !r.deloadWoche) {
