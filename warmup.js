@@ -3,7 +3,7 @@
    lange Dehnungen (ab ca. 30 Sek.) macht man danach. Dosierungen sind Richtwerte, Tiefe und Tempo nur so weit, wie es schmerzfrei bleibt.
    Phasen mit minuten: 0 zählen nicht zur Gesamtzeit; ihre Zeit steht in „zeit“. */
 
-/* Volleyball (Di / Fr / Spieltag), ca. 12 Minuten */
+/* Volleyball (Di / Fr / Spieltag), ca. 13 Minuten */
 window.WARMUP_PHASEN = [
   {
     name: 'Puls hoch', minuten: 2,
@@ -15,21 +15,32 @@ window.WARMUP_PHASEN = [
     name: 'Mobilisieren', minuten: 4,
     uebungen: [
       { name: 'Ausfallschritt mit Ellbogen zum Boden und Rotation', dosis: '5 pro Seite', hinweis: 'Großer Schritt nach vorn, Ellbogen Richtung Boden, dann den Oberkörper aufdrehen. Nur so tief, wie es schmerzfrei geht.' },
-      { name: 'Knie-zur-Wand', dosis: '8 pro Seite', hinweis: 'Fuß ca. eine Handbreit von der Wand. Knie über die Zehen zur Wand schieben, die Ferse bleibt am Boden. Das macht das Sprunggelenk beweglich.' },
+      { name: 'Knie-zur-Wand', dosis: '8 pro Seite', hinweis: 'Fuß ca. eine Handbreit von der Wand. Knie über die Zehen zur Wand schieben, die Ferse bleibt am Boden. Das macht das Sprunggelenk beweglich. Ohne Wand: Fuß vor, Knie über die Zehen nach vorn schieben, die Ferse bleibt am Boden.' },
       { name: 'Hüftbeuger kniend dehnen', dosis: '2 × 20 Sek. pro Seite', hinweis: 'Ein Knie am Boden, Becken nach vorn schieben, Gesäß anspannen. Kein Hohlkreuz. Das ist die einzige längere Dehnung im Programm.' },
       { name: 'Brustwirbelsäule drehen', dosis: '8 pro Seite', hinweis: 'Vierfüßlerstand, eine Hand hinter dem Kopf, den Ellbogen nach oben aufdrehen. Wichtig für Schlag- und Blockbewegung.' },
-      { name: 'Beinpendeln', dosis: '10 pro Seite, vor und zurück', hinweis: 'An einer Wand abstützen, das Bein locker schwingen lassen. Schwung langsam steigern.' },
+      { name: 'Beinpendeln', dosis: '10 pro Seite, vor und zurück', hinweis: 'An einer Wand, einem Netzpfosten, Tor oder Partner abstützen, das Bein locker schwingen lassen. Schwung langsam steigern.' },
     ],
   },
   {
-    name: 'Kräftigen und aktivieren', minuten: 4,
+    name: 'Kräftigung: Rumpf', minuten: 1,
+    uebungen: [
+      { name: 'Dead Bug', dosis: '8 pro Seite', hinweis: 'Auf dem Rücken, Arme und Knie in der Luft. Gegenüberliegenden Arm und Bein langsam strecken, der untere Rücken bleibt am Boden. Das schützt vor dem Hohlkreuz beim Schlag und Block.' },
+      { name: 'Seitstütz', dosis: '20 Sek. pro Seite', hinweis: 'Auf dem Unterarm, Körper in einer Linie, Hüfte oben halten.' },
+    ],
+  },
+  {
+    name: 'Kräftigung: Knie und Beine', minuten: 2,
     uebungen: [
       { name: 'Einbeinige Hüftbrücke', dosis: '8 pro Seite', hinweis: 'Becken hochdrücken, bis Schulter, Hüfte und Knie eine Linie bilden. Gesäß anspannen, nicht ins Hohlkreuz gehen.' },
-      { name: 'Mini-Band-Seitschritte', dosis: '10 pro Seite', hinweis: 'Band über den Knien, leicht in die Hocke. Die Knie fallen nicht nach innen. Ohne Band: Seitschritte in der Hocke, Hände vor der Brust.' },
-      { name: 'Einbeiniges Wadenheben', dosis: '12 pro Seite', hinweis: 'Langsam hoch, oben kurz halten, kontrolliert runter. Zur Not an der Wand festhalten.' },
-      { name: 'Einbeinstand', dosis: '30 Sek. pro Seite', hinweis: 'Das Standbein leicht gebeugt, die Hüfte bleibt gerade. Das trainiert das Sprunggelenk gegen Umknicken bei der Landung.' },
-      { name: 'Liegestütz-Plus', dosis: '8', hinweis: 'Liegestützposition, die Arme bleiben gestreckt. Schulterblätter erst zusammen, dann oben noch weiter auseinanderschieben. Stabilisiert die Schulter (statt Band-Außenrotation).' },
-      { name: 'Seitstütz', dosis: '20 Sek. pro Seite', hinweis: 'Auf dem Unterarm, Körper in einer Linie, Hüfte oben halten.' },
+      { name: 'Langsamer Ausfallschritt', dosis: '6 pro Seite, 3 Sek. nach unten', hinweis: 'Weiter Schritt nach vorn, das hintere Knie langsam Richtung Boden, dann hochdrücken. Das vordere Knie bleibt über dem Fuß, der Oberkörper aufrecht. Nur so tief, wie es schmerzfrei geht (Knie).' },
+      { name: 'Einbeiniges Wadenheben', dosis: '12 pro Seite', hinweis: 'Langsam hoch, oben kurz halten, kontrolliert runter. Zur Not an einem Partner oder Netzpfosten festhalten.' },
+    ],
+  },
+  {
+    name: 'Kräftigung: Oberkörper und Rücken', minuten: 2,
+    uebungen: [
+      { name: 'Liegestütz-Plus', dosis: '8', hinweis: 'Liegestützposition, die Arme bleiben gestreckt. Schulterblätter erst zusammen, dann oben noch weiter auseinanderschieben. Stabilisiert die Schulter.' },
+      { name: 'Y-T-W in Bauchlage', dosis: '6 pro Buchstabe', hinweis: 'Auf dem Bauch (auf Jacke oder Matte), Stirn knapp über dem Boden. Die Arme als Y, T und W anheben, Daumen zeigen nach oben, oben 1–2 Sek. halten. Das kräftigt Rücken und Schulterblätter und ersetzt Reverse Fly und Außenrotation im Studio auf dem Feld.' },
     ],
   },
   {
@@ -43,7 +54,7 @@ window.WARMUP_PHASEN = [
   },
 ];
 
-/* Fußball (Training / Spieltag), ca. 12 Minuten */
+/* Fußball (Training / Spieltag), ca. 14 Minuten */
 window.WARMUP_FUSSBALL = [
   {
     name: 'Puls hoch', minuten: 3,
@@ -54,20 +65,22 @@ window.WARMUP_FUSSBALL = [
   {
     name: 'Mobilisieren', minuten: 3,
     uebungen: [
-      { name: 'Beinpendeln', dosis: '10 pro Seite, vor/zurück und seitlich', hinweis: 'An einer Wand abstützen, das Bein locker schwingen lassen. Schwung langsam steigern.' },
+      { name: 'Beinpendeln', dosis: '10 pro Seite, vor/zurück und seitlich', hinweis: 'An einer Wand, einem Netzpfosten, Tor oder Partner abstützen, das Bein locker schwingen lassen. Schwung langsam steigern.' },
       { name: 'Ausfallschritt mit Drehung', dosis: '6 pro Seite', hinweis: 'Großer Schritt nach vorn, Oberkörper zur Seite des vorderen Beins drehen. Das Becken bleibt gerade.' },
       { name: 'Seitlicher Ausfallschritt', dosis: '6 pro Seite', hinweis: 'Weiter Schritt zur Seite, das Standbein bleibt gestreckt, das Knie folgt den Zehen. Nur so tief, wie es schmerzfrei geht.' },
       { name: 'Hüftbeuger kniend dehnen', dosis: '20 Sek. pro Seite', hinweis: 'Ein Knie am Boden, Becken nach vorn schieben, Gesäß anspannen. Kein Hohlkreuz.' },
     ],
   },
   {
-    name: 'Kräftigen', minuten: 3,
+    name: 'Kräftigen', minuten: 5,
     uebungen: [
+      { name: 'Dead Bug', dosis: '8 pro Seite', hinweis: 'Auf dem Rücken, Arme und Knie in der Luft. Gegenüberliegenden Arm und Bein langsam strecken, der untere Rücken bleibt am Boden.' },
       { name: 'Hamstring-Brücke', dosis: '10', hinweis: 'Auf dem Rücken, Fersen am Boden, Knie gebeugt. Gesäß heben, langsam ablassen. Schützt die hintere Oberschenkelmuskulatur beim Sprint.' },
       { name: 'Einbeinige Hüftbrücke', dosis: '8 pro Seite', hinweis: 'Becken hochdrücken, bis Schulter, Hüfte und Knie eine Linie bilden. Gesäß anspannen, nicht ins Hohlkreuz gehen.' },
       { name: 'Seitstütz mit Beinheben', dosis: '8 pro Seite', hinweis: 'Seitstütz auf dem Unterarm, das obere Bein anheben und senken. Kräftigt die Adduktoren, die bei Fußballern oft Probleme machen.' },
       { name: 'Mini-Band-Seitschritte', dosis: '10 pro Seite', hinweis: 'Band über den Knien, leicht in die Hocke, Knie bleiben über den Füßen. Ohne Band: Seitschritte in der Hocke.' },
       { name: 'Einbeiniges Wadenheben', dosis: '12', hinweis: 'Langsam hoch, kurz oben halten, langsam ab.' },
+      { name: 'Y-T-W in Bauchlage', dosis: '6 pro Buchstabe', hinweis: 'Auf dem Bauch (auf Jacke oder Matte), Stirn knapp über dem Boden. Die Arme als Y, T und W anheben, Daumen zeigen nach oben, oben 1–2 Sek. halten. Kräftigt Rücken und Schulterblätter.' },
     ],
   },
   {

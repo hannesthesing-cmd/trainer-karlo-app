@@ -374,7 +374,6 @@
   }
 
   // ---------- Mannschaftssport (Volleyball, Fußball) ----------
-  const PRAEVENTION = ['Drop-Landings', 'Außenrotation Kabel', 'Reverse Fly', 'Einbeiniges Wadenheben'];
   const WARMUPS = {
     volleyball: () => window.WARMUP_PHASEN || [], fussball: () => window.WARMUP_FUSSBALL || [],
     laufen: () => window.WARMUP_LAUFEN || [], radfahren: () => window.WARMUP_RADFAHREN || [] };
@@ -385,7 +384,8 @@
     if (!phasen.length) return [];
     const summe = phasen.reduce((a, ph) => a + (ph.minuten || 0), 0);
     return [el('div', { class: 'karte' }, el('h2', {}, 'Warm-up und Kräftigung (ca. ' + summe + ' Min.)'),
-      el('div', { class: 'leise' }, 'Vor dem Training, ohne Geräte (höchstens ein Mini-Band, jede Übung geht auch ohne). Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen.'))]
+      el('div', { class: 'leise' }, 'Vor dem Training, ohne Geräte (höchstens ein Mini-Band, jede Übung geht auch ohne). Die Zahlen sind Richtwerte. Nur so tief und so schnell, wie es schmerzfrei bleibt. Bei Beschwerden Physio fragen.'),
+      (id === 'volleyball' || id === 'fussball') ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kräftigung: vor dem Training 2 Sätze, vor dem Spiel nur 1 leichten Satz (höchstens RPE 6). Nie bis zur Erschöpfung.') : null)]
       .concat(phasen.map((ph) => el('div', { class: 'karte' },
         el('div', { class: 'zeile spreizen' }, el('h2', {}, ph.name), el('span', { class: 'badge' }, ph.zeit || 'ca. ' + ph.minuten + ' Min.')),
         ph.uebungen.map((u) => el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, u.name), el('span', { class: 'leise' }, u.dosis)),
@@ -434,12 +434,6 @@
 
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
-    const kraeft = id === 'volleyball' ? PRAEVENTION.map((n) => UEB.find((u) => u.name === n)).filter(Boolean) : [];
-    if (kraeft.length) {
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Kräftigung für Volleyball'),
-        el('div', { class: 'leise' }, 'Gehört zur Prävention am Donnerstag und wird im Reiter Training eingetragen.'),
-        el('ul', { class: 'einfach' }, kraeft.map((u) => el('li', {}, u.name + ' · ' + L.repsText(u))))));
-    }
     return wurzel;
   }
 
