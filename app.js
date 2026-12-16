@@ -562,6 +562,7 @@
     const sp = L.SPORTARTEN[id];
     const namen = Object.values(sp.arten);
     const wurzel = el('div', {}, el('h1', {}, sp.name));
+    wurzel.style.setProperty('--akzent', AUSDAUER_FARBE[id]);   // Knöpfe und Rahmen in der Farbe der Sportart
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     ui.mDatum = ui.mDatum || heute;
     ui.mArt = ui.mArt || 'Training';
@@ -623,7 +624,8 @@
   }
 
   // ---------- Ausdauer (Laufen, Radfahren) ----------
-  const AUSDAUER_FARBE = { laufen: '#5fc4d0', radfahren: '#b58cf0' };   // wie --laufen und --rad in index.html
+  // Farbe je Sportart (Orange bleibt für App und Krafttraining): Volleyball Gold, Fußball Rosa, Laufen türkis, Radfahren violett
+  const AUSDAUER_FARBE = Object.fromEntries(L.SPORT_IDS.map((id) => [id, L.SPORTARTEN[id].farbe]));
   const AUSDAUER_KLASSE = { laufen: 'laufen', radfahren: 'rad' };
   function ausdauerAnsicht(id) {
     const sp = L.SPORTARTEN[id];

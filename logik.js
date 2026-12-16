@@ -30,11 +30,12 @@
      Zeilen im Log: Mannschaft '<Name>-Training' / '<Name>-Spiel'; Ausdauer 'Laufen' / 'Radfahren'
      mit Strecke in km im Feld Gewicht und Minuten im Feld Wiederholungen. */
   const SPORTARTEN = {
-    volleyball: { name: 'Volleyball', typ: 'mannschaft', arten: { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' }, tage: 'volleyTage' },
-    fussball: { name: 'Fußball', typ: 'mannschaft', arten: { Training: 'Fußball-Training', Spiel: 'Fußball-Spiel' }, tage: 'fussballTage' },
-    laufen: { name: 'Laufen', typ: 'ausdauer', uebung: 'Laufen', tage: 'laufTage' },
-    radfahren: { name: 'Radfahren', typ: 'ausdauer', uebung: 'Radfahren', tage: 'radTage' },
+    volleyball: { name: 'Volleyball', typ: 'mannschaft', arten: { Training: 'Volleyball-Training', Spiel: 'Volleyball-Spiel' }, tage: 'volleyTage', farbe: '#e0b84a' },
+    fussball: { name: 'Fußball', typ: 'mannschaft', arten: { Training: 'Fußball-Training', Spiel: 'Fußball-Spiel' }, tage: 'fussballTage', farbe: '#e87aa8' },
+    laufen: { name: 'Laufen', typ: 'ausdauer', uebung: 'Laufen', tage: 'laufTage', farbe: '#5fc4d0' },
+    radfahren: { name: 'Radfahren', typ: 'ausdauer', uebung: 'Radfahren', tage: 'radTage', farbe: '#b58cf0' },
   };
+  // Jede Sportart hat ihre eigene Akzentfarbe (Orange gehört der App und dem Krafttraining); Laufen und Rad wie --laufen und --rad in index.html
   const SPORT_IDS = Object.keys(SPORTARTEN);
   const SAMMEL_AB = 4; // ab so vielen aktiven Sportarten (Kraft zählt mit) gibt es einen Sammel-Reiter „Sport“
 
