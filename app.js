@@ -104,7 +104,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {} };
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {} };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -455,7 +455,11 @@
     const hinweis = L.ausdauerVorBeintag(S.rows, L.addTage(heute, 1));
     if (hinweis) wurzel.append(el('div', { class: 'banner gelb' }, 'Morgen ist Beintag. ' + hinweis));
 
-    const datum = el('input', { type: 'date', value: heute });
+    // Bearbeiten: ui.ausdauerEdit[id] = { datum, satz } der Einheit, die geändert wird
+    const edit = ui.ausdauerEdit[id] || null;
+    const altX = edit ? L.ausdauerEinheiten(S.rows, id).find((x) => x.datum === edit.datum && x.satz === edit.satz) || null : null;
+    if (edit && !altX) ui.ausdauerEdit[id] = null;
+    const datum = el('input', { type: 'date', value: altX ? altX.datum : heute });
     const minuten = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Minuten' });
     const km = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'km' });
     const rpe = el('select', { 'aria-label': 'RPE' }, el('option', { value: '' }, 'RPE (optional)'), [3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
@@ -464,45 +468,72 @@
     const testHinweis = el('div', { class: 'leise', hidden: true }, id === 'radfahren'
       ? 'Test: 20 Minuten so gleichmäßig hart wie möglich fahren, dann Dauer 20 und die Durchschnitts-Watt eintragen. Daraus rechnet die App deine FTP (95 %). Nicht vor dem Beintag.'
       : 'Test: maximaler Lauf über 3 bis 30 Minuten, am besten drei Tests über z. B. 3, 7 und 12 Minuten an verschiedenen Tagen. Daraus rechnet die App deine Critical Power (mit Watt) oder dein kritisches Tempo. Nicht vor dem Beintag, bei Schmerz abbrechen.');
-    // Intervalle: Anzahl, Länge, Tempo, Pause (nur beim Typ „Intervall“; alles optional, aber Anzahl und Länge gehören zusammen)
+    // Intervalle: Anzahl, Länge und Tempo; Dauer und Strecke rechnet die App als Vorschlag (überschreibbar, z. B. mit Ein- und Auslaufen)
     const rad = id === 'radfahren';
     const ivAnzahl = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Anzahl' });
     const ivLaenge = el('input', { type: 'text', inputmode: 'decimal', placeholder: rad ? 'Länge (Min.)' : 'Länge' });
     const ivEinheit = el('select', { 'aria-label': 'Einheit der Länge' }, el('option', { value: 'm' }, 'm'), el('option', { value: 'min' }, 'Min.'));
-    const ivPace = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Ø Pace (z. B. 4:10 pro km)' });
+    const ivPace = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Ø Pace in min:sek pro km (z. B. 4:10)' });
     const ivKmh = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ø km/h' });
     const ivWatt = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ø Watt der Intervalle' });
-    const ivPause = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Pause (Min.)' });
-    const ivBlock = el('div', { class: 'karte-innen', hidden: true }, el('label', {}, 'Intervalle (optional)'),
+    const ivStandard = 'Anzahl, Länge und Tempo eintragen: Dauer und Strecke füllt die App als Vorschlag aus. Ein Durchschnittswert für alle Intervalle reicht.';
+    const ivHinweis = el('div', { class: 'leise' }, ivStandard);
+    const ivBlock = el('div', { hidden: true }, el('label', {}, 'Intervalle (optional)'),
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, ivAnzahl), el('div', { style: 'flex:2' }, ivLaenge), rad ? null : el('div', { style: 'flex:1' }, ivEinheit)),
       rad ? el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, ivKmh), el('div', { style: 'flex:1' }, ivWatt)) : ivPace,
-      ivPause,
-      el('div', { class: 'leise' }, 'Ein Durchschnittswert für alle Intervalle reicht. Dauer und Strecke der ganzen Einheit oben bleiben Pflicht.'));
+      ivHinweis);
     if (rad) ivEinheit.value = 'min';
-    typWahl.addEventListener('change', () => { testHinweis.hidden = typWahl.value !== 'Test'; ivBlock.hidden = typWahl.value !== 'Intervall'; });
-    // Steht heute ein Intervall im Plan, kommen die geplanten Werte als Vorgabe ins Formular
-    const geplant = L.naechsteEinheit(S.rows, id, heute, { einschr: S.einschraenkungen, plan: S.ausdauerplan[id] || null });
-    if (geplant.plan && geplant.einheit && geplant.einheit.typ === 'Intervall' && !S.rows.some((r) => r.datum === heute && r.uebung === sp.uebung)) {
-      typWahl.value = 'Intervall'; ivBlock.hidden = false;
-      if (geplant.einheit.intervalle) {
-        ivAnzahl.value = String(geplant.einheit.intervalle.anzahl); ivLaenge.value = fmt(geplant.einheit.intervalle.arbeitMin); ivEinheit.value = 'min';
-        if (geplant.einheit.intervalle.pauseMin) ivPause.value = fmt(geplant.einheit.intervalle.pauseMin);
-      }
-    }
+    let handMin = !!altX; let handKm = !!altX;   // von Hand geänderte Felder überschreibt der Vorschlag nicht
     const notiz = el('textarea', { rows: 2, placeholder: 'Notiz (z. B. Strecke, Wetter, Knie ok)' });
     const vorschau = el('div', { class: 'leise' }, 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.');
     const aktual = () => { const m = zahl(minuten.value); const k = zahl(km.value); vorschau.textContent = m && k ? 'Pace: ' + L.paceText(id, k, m) : 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.'; };
-    minuten.addEventListener('input', aktual); km.addEventListener('input', aktual);
+    minuten.addEventListener('input', () => { handMin = true; aktual(); }); km.addEventListener('input', () => { handKm = true; aktual(); });
+    const ivVorschlag = () => {
+      const aR = L.leseZahl(ivAnzahl.value); const lR = L.leseZahl(ivLaenge.value);
+      if (aR.wert === undefined || lR.wert === undefined) { ivHinweis.textContent = ivStandard; return; }
+      const pa = rad ? { leer: true } : L.lesePace(ivPace.value); const kh = L.leseZahl(ivKmh.value);
+      const sum = L.intervallSumme(id, { anzahl: aR.wert, laenge: lR.wert, einheit: rad ? 'min' : ivEinheit.value, paceSek: pa.sek || null, kmh: kh.wert || null });
+      const teile = [];
+      if (sum.km !== null) teile.push(fmt(sum.km) + ' km');
+      if (sum.min !== null) teile.push(Math.round(sum.min) + ' Min.');
+      if (!teile.length) { ivHinweis.textContent = ivStandard; return; }
+      if (sum.min !== null && !handMin) minuten.value = String(Math.max(1, Math.round(sum.min)));
+      if (sum.km !== null && !handKm) km.value = fmt(sum.km);
+      aktual();
+      ivHinweis.textContent = 'Nur die Intervalle: ' + teile.join(' in ') + '. Ein- und Auslaufen zählst du oben in Dauer und Strecke dazu, die Felder kannst du überschreiben.';
+    };
+    [ivAnzahl, ivLaenge, ivPace, ivKmh].forEach((i) => i.addEventListener('input', ivVorschlag)); ivEinheit.addEventListener('change', ivVorschlag);
+    typWahl.addEventListener('change', () => { testHinweis.hidden = typWahl.value !== 'Test'; ivBlock.hidden = typWahl.value !== 'Intervall'; });
+    if (altX) {   // bestehende Einheit bearbeiten: alte Werte einsetzen
+      minuten.value = String(altX.min); km.value = fmt(altX.km); rpe.value = altX.rpe ? String(altX.rpe) : ''; typWahl.value = altX.typ || '';
+      watt.value = altX.watt ? fmt(altX.watt) : ''; notiz.value = altX.notiz || '';
+      testHinweis.hidden = typWahl.value !== 'Test'; ivBlock.hidden = typWahl.value !== 'Intervall';
+      if (altX.iv) {
+        ivAnzahl.value = String(altX.iv.anzahl); ivLaenge.value = fmt(altX.iv.laenge); ivEinheit.value = altX.iv.einheit;
+        if (altX.iv.paceSek) ivPace.value = L.paceVonSek(altX.iv.paceSek);
+        if (altX.iv.kmh) ivKmh.value = fmt(altX.iv.kmh);
+        if (altX.iv.watt) ivWatt.value = fmt(altX.iv.watt);
+      }
+      aktual();
+    } else {
+      // Steht heute ein Intervall im Plan, kommen die geplanten Werte als Vorgabe ins Formular
+      const geplant = L.naechsteEinheit(S.rows, id, heute, { einschr: S.einschraenkungen, plan: S.ausdauerplan[id] || null });
+      if (geplant.plan && geplant.einheit && geplant.einheit.typ === 'Intervall' && !S.rows.some((r) => r.datum === heute && r.uebung === sp.uebung)) {
+        typWahl.value = 'Intervall'; ivBlock.hidden = false;
+        if (geplant.einheit.intervalle) { ivAnzahl.value = String(geplant.einheit.intervalle.anzahl); ivLaenge.value = fmt(geplant.einheit.intervalle.arbeitMin); ivEinheit.value = 'min'; }
+      }
+    }
     const fehler = el('div', { class: 'banner rot', hidden: true });
-    const knopf = el('button', { class: 'knopf voll' }, 'Speichern');
-    const tor = torFuer(fehler, knopf, 'Speichern');
-    const formular = el('div', {}, el('h2', {}, 'Einheit eintragen'),
-      e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
+    const knopf = el('button', { class: 'knopf voll' }, altX ? 'Änderung speichern' : 'Speichern');
+    const tor = torFuer(fehler, knopf, altX ? 'Änderung speichern' : 'Speichern');
+    const abbrechen = altX ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.ausdauerEdit[id] = null; ui.offen['ausd-' + id] = false; render(); } }, 'Abbrechen') : null;
+    const formular = el('div', {}, el('h2', {}, altX ? 'Einheit bearbeiten' : 'Einheit eintragen'),
+      !altX && e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
       el('label', {}, 'Datum'), datum,
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
       el('label', {}, 'Anstrengung'), rpe,
       el('label', {}, 'Einheitentyp'), typWahl, testHinweis, ivBlock,
-      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf);
+      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf, abbrechen);
     knopf.addEventListener('click', () => {
       const f = []; const w = [];
       const mR = L.leseZahl(minuten.value); const kR = L.leseZahl(km.value);
@@ -516,19 +547,18 @@
       else if (!wR.leer) { const p = L.pruefeWatt(id, wR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
       let iv = null;
       if (typWahl.value === 'Intervall') {
-        const aR = L.leseZahl(ivAnzahl.value); const lR = L.leseZahl(ivLaenge.value); const pR = L.leseZahl(ivPause.value);
+        const aR = L.leseZahl(ivAnzahl.value); const lR = L.leseZahl(ivLaenge.value);
         const paR = rad ? { leer: true } : L.lesePace(ivPace.value); const kR2 = L.leseZahl(ivKmh.value); const wR2 = L.leseZahl(ivWatt.value);
-        const benutzt = [aR, lR, pR, paR, kR2, wR2].some((x) => !x.leer);
+        const benutzt = [aR, lR, paR, kR2, wR2].some((x) => !x.leer);
         if (benutzt) {
           if (aR.leer || lR.leer) f.push('Bei Intervallen bitte Anzahl und Länge angeben (oder alle Intervall-Felder leer lassen).');
           else if (aR.fehler) f.push('Anzahl: ' + aR.fehler);
           else if (lR.fehler) f.push('Länge: ' + lR.fehler);
-          if (pR.fehler) f.push('Pause: ' + pR.fehler);
           if (paR.fehler) f.push(paR.fehler);
           if (kR2.fehler) f.push('km/h: ' + kR2.fehler);
           if (wR2.fehler) f.push('Watt der Intervalle: ' + wR2.fehler);
           if (!f.length) {
-            iv = { anzahl: aR.wert, laenge: lR.wert, einheit: rad ? 'min' : ivEinheit.value, paceSek: paR.sek || null, kmh: kR2.leer ? null : kR2.wert, watt: wR2.leer ? null : wR2.wert, pauseMin: pR.leer ? null : pR.wert };
+            iv = { anzahl: aR.wert, laenge: lR.wert, einheit: rad ? 'min' : ivEinheit.value, paceSek: paR.sek || null, kmh: kR2.leer ? null : kR2.wert, watt: wR2.leer ? null : wR2.wert, pauseMin: altX && altX.iv ? altX.iv.pauseMin : null };
             const p = L.pruefeIntervalle(id, iv, mR.wert, kR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung);
           }
         }
@@ -536,9 +566,10 @@
       if (typWahl.value === 'Test' && !mR.fehler && !mR.leer && (mR.wert < 3 || mR.wert > 30)) w.push('Ein Test zählt für die Leistungsberechnung nur bei 3 bis 30 Minuten (eingegeben: ' + fmt(mR.wert) + ' Min.).');
       if (!tor(f, w)) return;
       const m = mR.wert; const k = kR.wert;
-      const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
+      if (altX) S.rows = S.rows.filter((r) => !(r.datum === altX.datum && r.uebung === sp.uebung && r.satz === altX.satz));
+      const satz = altX && datum.value === altX.datum ? altX.satz : S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
       S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value, iv) });
-      speichern(); haptik('ok'); ui.offen['ausd-' + id] = false; ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
+      speichern(); haptik('ok'); ui.offen['ausd-' + id] = false; ui.ausdauerEdit[id] = null; ui.meldung = (altX ? 'Geändert: ' : 'Gespeichert: ') + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
     });
     if (S.einschraenkungen.length) wurzel.append(el('div', { class: 'leise' }, 'Dein Profil: ' + S.einschraenkungen.join('; ') + '. Die App berücksichtigt das in den Hinweisen, ersetzt aber keinen Arzt oder Physio.'));
     wurzel.append(heuteKarte(id, formular), planKarte(id), leistungKarte(id));
@@ -558,17 +589,31 @@
         info: [fmt(x.km) + ' km in ' + x.min + ' Min.', L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
       if (punkte.length) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Tempo (km/h)'),
         el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'),
-        alle.slice(-8).reverse().map((x) => el('div', { style: 'margin:8px 0' },
+      const zeigen = ui.ausdauerAlle[id] ? alle.slice().reverse() : alle.slice(-8).reverse();
+      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einheiten'),
+        zeigen.map((x) => el('div', { style: 'margin:8px 0' },
           el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.' + (x.typ ? ' · ' + x.typ : '') + (x.watt ? ' · ' + fmt(x.watt) + ' W' : '')),
-            el('button', { class: 'text', 'aria-label': 'Einheit entfernen', onclick: () => {
-              S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); haptik('doppelt'); render();
-            } }, 'Entfernen')),
-          el('div', { class: 'leise' }, (x.unplausibel ? '⚠ Unmöglicher Wert, zählt nicht mit. Bitte entfernen und neu eintragen. · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.iv ? ' · ' + L.intervallText(x.iv) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
+            einheitAktionen(id, x)),
+          el('div', { class: 'leise' }, (x.unplausibel ? '⚠ Unmöglicher Wert, zählt nicht mit. Bitte bearbeiten oder löschen. · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.iv ? ' · ' + L.intervallText(x.iv) : '') + (x.notiz ? ' · ' + x.notiz : '')))),
+        alle.length > 8 ? el('button', { class: 'text', onclick: () => { ui.ausdauerAlle[id] = !ui.ausdauerAlle[id]; render(); } }, ui.ausdauerAlle[id] ? 'Nur die letzten 8 zeigen' : 'Alle ' + alle.length + ' zeigen') : null));
     } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
     return wurzel;
   }
 
+  // Bearbeiten und Löschen (Doppeltipp statt confirm) für eine eingetragene Ausdauer-Einheit
+  function einheitAktionen(id, x) {
+    const sp = L.SPORTARTEN[id];
+    const bearb = el('button', { class: 'text', onclick: () => { ui.ausdauerEdit[id] = { datum: x.datum, satz: x.satz }; ui.offen['ausd-' + id] = true; render(); window.scrollTo(0, 0); } }, 'Bearbeiten');
+    const loesch = el('button', { class: 'text', style: 'color:var(--rot, #ff6b6b)' }, 'Löschen');
+    let scharf = false;
+    loesch.addEventListener('click', () => {
+      if (!scharf) { scharf = true; loesch.textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { scharf = false; loesch.textContent = 'Löschen'; }, 5000); return; }
+      S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz));
+      if (ui.ausdauerEdit[id] && ui.ausdauerEdit[id].datum === x.datum && ui.ausdauerEdit[id].satz === x.satz) ui.ausdauerEdit[id] = null;
+      speichern(); haptik('doppelt'); render();
+    });
+    return el('span', { class: 'zeile' }, bearb, loesch);
+  }
   // Vorschlag, Leistung (FTP / Critical Power) und Auswertung für Laufen und Radfahren
   function heuteKarte(id, formular) {
     const sp = L.SPORTARTEN[id];
@@ -580,7 +625,7 @@
       const km = gemacht.reduce((a, x) => a + x.km, 0); const min = gemacht.reduce((a, x) => a + x.min, 0);
       karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, 'Heute: ' + sp.name),
         el('span', { class: 'ergebnis' }, (speicherOk ? '✓ ' : '⚠ nicht gespeichert · ') + fmt(Math.round(km * 10) / 10) + ' km · ' + min + ' Min.')),
-        el('div', { class: 'leise' }, gemacht.map((x) => (x.typ ? x.typ + ' · ' : '') + (x.iv ? L.intervallText(x.iv) + ' · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')).join(' | ')));
+        gemacht.map((x) => el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, (x.typ ? x.typ + ' · ' : '') + (x.iv ? L.intervallText(x.iv) + ' · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')), einheitAktionen(id, x))));
     } else {
       karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, v.plan ? 'Heute laut Plan' : 'Vorschlag für heute'), el('span', { class: 'badge deload' }, v.titel)),
         el('div', { class: 'gewicht' }, v.kern), el('div', {}, v.text),

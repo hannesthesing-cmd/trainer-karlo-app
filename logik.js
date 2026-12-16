@@ -958,6 +958,22 @@
     const rest = String(text || '').trim();
     return (teile.length ? '[' + teile.join(' · ') + ']' + (rest ? ' ' : '') : '') + rest;
   }
+  /** Dauer und Strecke, die sich aus den Intervallen allein ergeben (ohne Ein- und Auslaufen). -> { min, km } (je null, wenn das Tempo fehlt) */
+  function intervallSumme(id, iv) {
+    if (!iv || !Number.isInteger(iv.anzahl) || iv.anzahl < 1 || !isFinite(iv.laenge) || iv.laenge <= 0) return { min: null, km: null };
+    const n = iv.anzahl; const rad = id === 'radfahren';
+    let min = null; let km = null;
+    if (iv.einheit === 'm') {
+      if (rad) return { min: null, km: null };
+      km = n * iv.laenge / 1000;
+      if (iv.paceSek) min = km * iv.paceSek / 60;
+    } else {
+      min = n * iv.laenge;
+      if (!rad && iv.paceSek) km = min * 60 / iv.paceSek;
+      if (rad && iv.kmh) km = min / 60 * iv.kmh;
+    }
+    return { min: min === null ? null : Math.round(min * 10) / 10, km: km === null ? null : Math.round(km * 100) / 100 };
+  }
   /** Pace „4:10“ (min:sek pro km) -> Sekunden pro km. -> { leer } | { fehler } | { sek } */
   function lesePace(text) {
     const t = String(text === null || text === undefined ? '' : text).trim();
@@ -1605,7 +1621,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
