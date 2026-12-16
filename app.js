@@ -1461,6 +1461,19 @@
     return Object.keys(nach).sort().map((m) => ({ woche: m, wert: nach[m].reduce((a, b) => a + b, 0) / nach[m].length, n: nach[m].length }));
   }
 
+  /** Woraus die Tageszahl besteht: Grundbedarf, Ziel (bei Aufbau/Abnehmen), Ausdauer der letzten 7 Tage, Summe */
+  function aufschluesselung(e) {
+    const vz = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+    const zeilen = [['Grundbedarf (Alltag, Training im Plan)', String(e.erhalt)]];
+    if (e.zielAnpassung !== 0) zeilen.push(['Ziel: ' + e.ziel, vz(e.zielAnpassung)]);
+    if (e.zuschlag > 0) zeilen.push(['Laufen/Rad, letzte 7 Tage', vz(e.zuschlag)]);
+    const z = (l, w, fett) => el('div', { class: 'zeile spreizen', style: 'font-size:14px;margin:2px 0' + (fett ? ';font-weight:700' : '') }, el('span', { class: fett ? '' : 'leise' }, l), el('span', { style: 'white-space:nowrap;flex:none' }, w));
+    return el('div', { style: 'margin-top:10px;border-top:1px solid var(--linie);padding-top:8px' },
+      zeilen.map(([l, w]) => z(l, w + ' kcal')),
+      zeilen.length > 1 ? z('Summe', e.kcal + ' kcal', true) : null,
+      el('div', { class: 'leise', style: 'margin-top:4px;font-size:12px' }, 'Grundumsatz ' + e.grundumsatz + ' kcal, daraus mit Schritten und Training der Grundbedarf. Grobe Schätzung, dein Gewichtsverlauf entscheidet.'));
+  }
+
   function ernaehrungAnsicht() {
     const wurzel = el('div', {}, el('h1', {}, 'Ernährung'));
     const p = S.profil;
@@ -1519,8 +1532,8 @@
         el('div', { class: 'zahl' }, el('b', {}, e.kh + ' g'), 'Kohlenhydrate'),
         el('div', { class: 'zahl' }, el('b', {}, e.fett + ' g'), 'Fett'),
         el('div', { class: 'zahl' }, el('b', {}, '≈ ' + e.ballaststoffe + ' g'), 'Ballaststoffe')),
-      zuschlag > 0 ? el('div', { class: 'leise', style: 'margin-top:8px' }, 'Enthält ca. ' + zuschlag + ' kcal Zuschlag für Laufen und Radfahren der letzten 7 Tage (grobe Schätzung).') : null,
-      el('div', { class: 'leise', style: 'margin-top:8px' }, 'Getränke: ca. ' + fmt(e.wasserL) + ' Liter pro Tag (Wasser, ungesüßter Tee), an Trainingstagen etwas mehr. Hellgelber Urin ist ein gutes Zeichen. Erhaltsbedarf geschätzt: ' + e.erhalt + ' kcal (Grundumsatz ' + e.grundumsatz + ').')));
+      aufschluesselung(e),
+      el('div', { class: 'leise', style: 'margin-top:8px' }, 'Getränke: ca. ' + fmt(e.wasserL) + ' Liter pro Tag (Wasser, ungesüßter Tee), an Trainingstagen etwas mehr. Hellgelber Urin ist ein gutes Zeichen.')));
 
     const trend = L.kalorienAnpassung(wochenMitAnzahl(), ziel);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Passt das? Dein Gewichtsverlauf entscheidet'),

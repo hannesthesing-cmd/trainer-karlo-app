@@ -1674,7 +1674,8 @@
   const ZIELE = {
     erhalt: { name: 'Erhalt', faktor: 1.0, protein: 1.8, bereich: [-0.25, 0.25] },
     aufbau: { name: 'Aufbau', faktor: 1.07, protein: 1.8, bereich: [0.1, 0.3] },
-    abnehmen: { name: 'Abnehmen (moderat)', faktor: 0.9, protein: 2.0, bereich: [-0.5, -0.2] },
+    // Abnehmen: 500 kcal pro Tag weniger (ca. 0,45 kg pro Woche), höchstens 20 % vom Erhaltsbedarf (schützt Leichte); Kontrolle meldet erst ab −0,75 %/Woche „zu schnell“
+    abnehmen: { name: 'Abnehmen (moderat)', faktor: 1.0, abzug: 500, maxAbzug: 0.2, schnell: -0.75, protein: 2.0, bereich: [-0.75, -0.2] },
   };
   const runden50 = (x) => Math.round(x / 50) * 50;
 
@@ -1750,7 +1751,9 @@
     if (!profilOk(p) || !geschlechtOk(p.geschlecht)) return null;   // ohne Geschlecht keine Zahlen statt Zahlen mit der falschen Formel
     const z = ZIELE[ziel] || ZIELE.erhalt;
     const erhalt = erhaltsbedarf(p);
-    const kcal = runden50(erhalt * z.faktor + (zuschlag || 0));
+    const abzug = z.abzug ? Math.min(z.abzug, erhalt * (z.maxAbzug || 1)) : 0;
+    const kcal = runden50(erhalt * z.faktor - abzug + (zuschlag || 0));
+    const zielAnpassung = kcal - erhalt - (zuschlag || 0);   // Rest nach dem Runden: Erhalt + zielAnpassung + Zuschlag ergibt genau kcal
     const protein = Math.round(p.gewicht * z.protein);
     const fett = Math.round(p.gewicht * 0.9);
     const kh = Math.max(0, Math.round((kcal - protein * 4 - fett * 9) / 4));
@@ -1759,7 +1762,7 @@
       return { name: m.name, zeit: m.zeit, protein: pr, kh: kk, fett: ff, kcal: Math.round(pr * 4 + kk * 4 + ff * 9), beispiel: m.beispiel };
     });
     return {
-      ziel: z.name, grundumsatz: Math.round(grundumsatz(p)), erhalt, zuschlag: zuschlag || 0, kcal, protein, fett, kh,
+      ziel: z.name, grundumsatz: Math.round(grundumsatz(p)), erhalt, zielAnpassung, zuschlag: zuschlag || 0, kcal, protein, fett, kh,
       ballaststoffe: Math.round(kcal / 1000 * 14), wasserL: Math.round(p.gewicht * 0.03 * 2) / 2, mahlzeiten: verteilung,
     };
   }
@@ -1787,8 +1790,9 @@
     }
     const rate = Math.round(((w[1].wert / w[0].wert - 1) * 100) * 100) / 100;
     const [lo, hi] = z.bereich;
+    const schnell = z.schnell !== undefined ? z.schnell : -0.5;
     if (rate < -0.5 && ziel !== 'abnehmen') return { rate, deltaKcal: 200, text: 'Gewicht fällt zu schnell (' + fmt(rate) + ' %/Woche): ca. 200 kcal mehr essen.' };
-    if (rate < -0.5) return { rate, deltaKcal: 200, text: 'Du nimmst schneller ab als 0,5 %/Woche (' + fmt(rate) + ' %): ca. 200 kcal mehr, sonst leiden Kraft und Sprung.' };
+    if (rate < schnell) return { rate, deltaKcal: 200, text: 'Du nimmst schneller ab als ' + fmt(-schnell) + ' %/Woche (' + fmt(rate) + ' %): ca. 200 kcal mehr, sonst leiden Kraft und Sprung.' };
     if (rate < lo) return { rate, deltaKcal: 150, text: 'Trend ' + fmt(rate) + ' %/Woche liegt unter dem Ziel (' + fmt(lo) + ' bis ' + fmt(hi) + '): ca. 150 kcal mehr.' };
     if (rate > hi) return { rate, deltaKcal: -150, text: 'Trend ' + fmt(rate) + ' %/Woche liegt über dem Ziel (' + fmt(lo) + ' bis ' + fmt(hi) + '): ca. 150 kcal weniger.' };
     return { rate, deltaKcal: 0, text: 'Trend ' + fmt(rate) + ' %/Woche passt zum Ziel. Kalorien so lassen.' };
