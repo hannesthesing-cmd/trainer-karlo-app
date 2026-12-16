@@ -561,18 +561,26 @@
       (out.koerperwerte ? ',\n  "koerperwerte": [\n' + out.koerperwerte.map((x) => '    ' + ein(x)).join(',\n') + '\n  ]' : '') + '\n}\n';
   }
 
+  /** Kleiner, gültiger Beispiel-Plan für die Prompts (zwei Wochen). tage = [Tag der harten Einheit, Tag der ruhigen Einheit] */
+  function ausdauerBeispiel(id, tage) {
+    const rad = id === 'radfahren';
+    const [a, b] = tage || (rad ? ['Do', 'Sa'] : ['Sa', 'Do']);
+    const start = montag(heuteIso());
+    return rad
+      ? { referenz: 'ftp', ziel: 'Grundlagenausdauer aufbauen', start, wochen: [
+        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: a, typ: 'Test', min: 60, hinweis: '20-Minuten-Test, davor 15 Min. einrollen' }, { tag: b, typ: 'Locker', min: 60, prozent: [56, 75] }] },
+        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: a, typ: 'Intervall', min: 70, prozent: [91, 105], intervalle: { anzahl: 4, arbeitMin: 8, pauseMin: 4 } }, { tag: b, typ: 'Lang', min: 80, prozent: [56, 75] }] }] }
+      : { referenz: 'cp', ziel: 'Schneller über 10 km', start, wochen: [
+        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: a, typ: 'Test', min: 30, hinweis: '3-Minuten-Maximallauf' }, { tag: b, typ: 'Locker', min: 40, prozent: [65, 80] }] },
+        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: a, typ: 'Intervall', min: 45, prozent: [100, 115], intervalle: { anzahl: 5, arbeitMin: 3, pauseMin: 2 } }, { tag: b, typ: 'Lang', min: 45, rpe: [3, 5] }] }] };
+  }
+
   /** Prompt für einen ausführlichen Ausdauer-Plan (Laufen oder Radfahren). ctx: { einschr: [Texte], referenz: Text oder '' } */
   function planPromptAusdauer(id, ctx) {
     const c = ctx || {};
     const rad = id === 'radfahren';
     const name = SPORTARTEN[id].name;
-    const beispiel = rad
-      ? { referenz: 'ftp', ziel: 'Grundlagenausdauer aufbauen', start: montag(heuteIso()), wochen: [
-        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: 'Mi', typ: 'Test', min: 60, hinweis: '20-Minuten-Test, davor 15 Min. einrollen' }, { tag: 'Sa', typ: 'Locker', min: 60, prozent: [56, 75] }] },
-        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: 'Di', typ: 'Intervall', min: 75, prozent: [91, 105], intervalle: { anzahl: 4, arbeitMin: 8, pauseMin: 4 } }, { tag: 'Sa', typ: 'Lang', min: 90, prozent: [56, 75] }] }] }
-      : { referenz: 'cp', ziel: 'Schneller über 10 km', start: montag(heuteIso()), wochen: [
-        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: 'Mo', typ: 'Test', min: 30, hinweis: '3-Minuten-Maximallauf' }, { tag: 'Sa', typ: 'Locker', min: 40, prozent: [65, 80] }] },
-        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: 'Di', typ: 'Intervall', min: 50, prozent: [100, 115], intervalle: { anzahl: 5, arbeitMin: 3, pauseMin: 2 } }, { tag: 'Sa', typ: 'Lang', min: 60, rpe: [3, 5] }] }] };
+    const beispiel = ausdauerBeispiel(id);
     return 'Du bist mein Ausdauertrainer. Erstelle mir einen ausführlichen ' + name + '-Plan für meine Trainings-App.\n\n' +
       (c.referenz ? 'Meine aktuellen Werte laut App: ' + c.referenz + '.\n' : '') +
       (c.einschr && c.einschr.length ? 'Meine Einschränkungen laut Profil: ' + c.einschr.join('; ') + '. Berücksichtige sie, stelle keine Diagnosen und empfiehl bei Schmerzen Arzt oder Physio.\n' : '') +
@@ -599,31 +607,34 @@
   function planPromptStart() {
     const beispiel = {
       version: 2,
-      einstellungen: { module: { kraft: true, volleyball: true, fussball: false, laufen: true, radfahren: false }, kraftTage: ['Mo', 'Mi'], volleyTage: ['Di', 'Fr'], laufTage: ['Sa'], beinTag: 'Mi' },
+      einstellungen: { module: { kraft: true, volleyball: true, fussball: false, laufen: false, radfahren: true }, kraftTage: ['Mo', 'Mi'], volleyTage: ['Di', 'Fr'], radTage: ['Do', 'Sa'], beinTag: 'Mi' },
       plan: [{ name: 'Kniebeuge', tag: 'Mi', saetze: 4, wdh_min: 6, wdh_max: 8, schritt_kg: 2.5 }, { name: 'Plank', tag: 'Mo', saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null }],
       spielplan: { volleyball: [{ datum: '2027-01-17', heim: false, gegner: 'Beispiel-Team' }] },
       ernaehrung: { alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt',
         tipps: ['Nach dem Beintraining am Mittwoch eine Mahlzeit mit Kohlenhydraten und Protein.', 'Am Spieltag vorher kohlenhydratreich essen und genug trinken.'],
         mahlzeiten: [{ name: 'Snack vor dem Training', zeit: '60–90 Min. vorher', beispiel: 'Banane und Skyr', anteil: 20 }, { name: 'Mahlzeit nach dem Training', zeit: 'innerhalb von 2 Stunden danach', beispiel: 'Reis, Hähnchen und Gemüse', anteil: 80 }] },
       koerperwerte: [{ datum: 'heute', art: 'Körpergewicht', wert: 80 }],
+      einschraenkungen: ['Schulter: Überkopfdrücken vorsichtig steigern'],
+      ausdauerplan: { radfahren: ausdauerBeispiel('radfahren', ['Do', 'Sa']) },
     };
     return 'Du bist mein Trainer und richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
       'ABLAUF (stelle immer nur einen Block Fragen, warte auf meine Antwort, erkläre kurz):\n\n' +
       '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Laufen, Radfahren.\n\n' +
       '2. Zu jeder gewählten Sportart:\n' +
       '- Fußball und Volleyball: An welchen Tagen ist Mannschaftstraining? Wann sind die Spieltage? Das Spielplan-Datum (und ob Heim oder Auswärts, Gegner) ist optional, ich kann auch „überspringen“ sagen und die Spiele später in der App eintragen.\n' +
-      '- Laufen und Radfahren: An welchen Tagen mache ich das ungefähr regelmäßig? Optional, „keine festen Tage“ ist erlaubt. Wenn ich einen ausführlichen Ausdauerplan will (Ziel, FTP oder Critical Power, Wochenzeit), erstelle ihn danach getrennt: Dafür gibt es in der App im Reiter Laufen bzw. Radfahren einen eigenen Prompt.\n' +
+      '- Laufen und Radfahren (je Sportart einzeln): Was ist mein Ziel (z. B. Grundlagenausdauer, ein Rennen oder Lauf mit Datum und Strecke, Abnehmen, höhere FTP beim Rad bzw. höhere Critical Power oder mehr Tempo beim Laufen)? Habe ich einen Leistungsmesser, und kenne ich meine FTP (Rad) bzw. Critical Power oder mein kritisches Tempo (Laufen)? Wenn nicht: Plane in Woche 1 einen Test ein oder arbeite mit der Anstrengung (RPE). Wie viel Erfahrung habe ich, wie viele Stunden pro Woche und an welchen Tagen kann ich trainieren, ab welchem Montag soll der Plan starten und wie viele Wochen soll er dauern (1 bis 52, meist 8 bis 16)? Will ich nur ungefähre Tage und keinen ausführlichen Plan, lass den Plan dieser Sportart weg.\n' +
       '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen; fasse sie kurz als Liste „einschraenkungen“ zusammen, sonst leere Liste)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
       '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
       'ERNÄHRUNGSTIPPS: Frage mich dafür NICHTS zu meinem Alltag, meinen Essenszeiten oder meinem Beruf. Schreibe die Tipps nur aus meinen Sportarten, Trainingstagen und meinem Ziel, ohne Uhrzeiten und ohne Annahmen über mein Leben.\n\n' +
-      '4. Fasse alles kurz zusammen und frage, ob es stimmt.\n\n' +
+      '4. ABSTIMMUNG UND ZUSAMMENFASSUNG: Stimme Krafttraining, Mannschaftssport, Laufen und Radfahren aufeinander ab und zeige mir den Wochenüberblick Tag für Tag, bevor du das JSON schreibst. Regeln: Eine harte Ausdauer-Einheit (Intervall oder Test) nicht am selben Tag wie ein schweres Krafttraining oder ein Spiel, und nicht am Tag vor dem schweren Beintag oder vor einem Spiel. Pro Tag nur eine Ausdauer-Einheit, und es braucht Ruhetage. Deload-Wochen von Kraft und Ausdauer auf dieselbe Woche legen (alle 3 bis 4 Wochen). Harte Einheiten nicht in der Spielwoche häufen. Frage mich, ob die Verteilung passt, und korrigiere sie, bevor du das JSON ausgibst.\n\n' +
       'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
       'REGELN FÜR DAS JSON:\n' +
-      '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional), einschraenkungen (optional: Liste mit höchstens 6 kurzen Texten, z. B. ["Knie: Landungen vorsichtig steigern"], nur wenn ich Beschwerden genannt habe).\n' +
+      '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional), einschraenkungen (optional: Liste mit höchstens 6 kurzen Texten, z. B. ["Knie: Landungen vorsichtig steigern"], nur wenn ich Beschwerden genannt habe), ausdauerplan (optional, nur wenn ich einen ausführlichen Lauf- oder Radplan wollte).\n' +
       '- einstellungen.module: true/false für kraft, volleyball, fussball, laufen, radfahren.\n' +
       '- einstellungen.kraftTage, volleyTage, fussballTage, laufTage, radTage: Listen mit Mo, Di, Mi, Do, Fr, Sa, So (laufTage und radTage dürfen leer sein).\n' +
       '- einstellungen.beinTag: Wochentag des schweren Beintrainings oder "" (keiner). Lass start und deloadAlle weg, außer ich wünsche es anders.\n' +
       '- plan: Liste der Übungen. Jede Übung hat genau: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt). tag ist einer meiner Krafttage. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min nicht größer als wdh_max. schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null bei Körpergewichtsübungen. unterstuetzt: true nur für Übungen an einer Hilfsmaschine. Jeder Name nur einmal, Reihenfolge = Reihenfolge im Training, pro Tag etwa 4 bis 8 Übungen. Ohne Krafttraining: "plan": [].\n' +
+      '- ausdauerplan: { "radfahren": { … }, "laufen": { … } } (nur die Sportarten, für die ich einen Plan wollte). Jeder Eintrag hat: referenz ("ftp" nur beim Rad, "cp" oder "rpe"), ziel (kurzer Text), start (Montag, JJJJ-MM-TT), wochen. Jede Woche: name (optional), typ ("aufbau", "deload" oder "test"), einheiten (Liste, höchstens 7, eine pro Tag, darf leer sein). Jede Einheit: tag, typ ("Locker", "Intervall", "Lang" oder "Test"), min (Gesamtdauer in Minuten, ganze Zahl 10 bis 600), optional prozent [von, bis] (30 bis 200, Prozent von FTP bzw. Critical Power, nur wenn referenz nicht "rpe" ist), optional rpe [von, bis] (1 bis 10), optional intervalle { "anzahl", "arbeitMin", "pauseMin" } (muss in die Gesamtdauer passen), optional hinweis (Text bis 200 Zeichen). Gib Prozentwerte statt Watt an, die App rechnet mit meinem aktuellen Testwert um. Richtwerte: Rad locker 56–75 %, Schwelle 91–105 % der FTP; Laufen locker 65–80 %, Intervall 100–115 % der Critical Power. Steigere die Wochenminuten höchstens um etwa 10 %, höchstens 2 bis 3 harte Einheiten pro Woche, ca. 80 % locker. Die Tage in den Einheiten legen die Ausdauer-Tage fest; setze radTage und laufTage in den einstellungen passend dazu.\n' +
       '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele genannt habe.\n' +
       '- ernaehrung: { "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
       '- ernaehrung.tipps (optional): 4 bis 6 kurze Tipps (je höchstens 240 Zeichen), die zu meinen Sportarten und Trainingstagen passen, z. B. Essen vor und nach dem Training, vor dem schweren Beintag, vor Spielen, Protein, Trinken. Keine Tipps zu Alltag, Beruf oder Uhrzeiten.\n' +
