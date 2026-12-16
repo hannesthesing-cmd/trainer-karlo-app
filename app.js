@@ -625,7 +625,7 @@
       const km = gemacht.reduce((a, x) => a + x.km, 0); const min = gemacht.reduce((a, x) => a + x.min, 0);
       karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, 'Heute: ' + sp.name),
         el('span', { class: 'ergebnis' }, (speicherOk ? '✓ ' : '⚠ nicht gespeichert · ') + fmt(Math.round(km * 10) / 10) + ' km · ' + min + ' Min.')),
-        gemacht.map((x) => el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, (x.typ ? x.typ + ' · ' : '') + (x.iv ? L.intervallText(x.iv) + ' · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')), einheitAktionen(id, x))));
+        ...gemacht.map((x) => el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, (x.typ ? x.typ + ' · ' : '') + (x.iv ? L.intervallText(x.iv) + ' · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')), einheitAktionen(id, x))));
     } else {
       karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, v.plan ? 'Heute laut Plan' : 'Vorschlag für heute'), el('span', { class: 'badge deload' }, v.titel)),
         el('div', { class: 'gewicht' }, v.kern), el('div', {}, v.text),
