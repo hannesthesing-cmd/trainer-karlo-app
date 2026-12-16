@@ -962,6 +962,43 @@
     return null;
   }
 
+  // ---------- Mannschaftstraining: regelmäßige Trainings zum Eintragen, Alternative bei „fiel aus“ ----------
+  /** Standarddauer eines Mannschaftstrainings in Minuten (Vorbelegung im Formular) */
+  const TRAINING_STANDARD_MIN = 120;
+  /** Wie viele Tage zurück ein nicht eingetragenes Training noch angeboten wird */
+  const TRAINING_RUECKBLICK = 7;
+  /** Geplante, aber noch nicht eingetragene Trainings einer Mannschaftssportart: heute und die letzten 7 Tage.
+      Kein Angebot an Spieltagen (Spielplan oder eingetragenes Spiel), vor dem Planstart, bei schon eingetragenem
+      Training und bei „fiel aus“. ausgefallen = [Datum]. -> [Datum], neueste zuerst */
+  function offeneTrainings(rows, id, heute, spiele, ausgefallen) {
+    const sp = SPORTARTEN[id];
+    if (!sp || sp.typ !== 'mannschaft' || !E.module[id]) return [];
+    const tage = tagIndex(E[sp.tage]);
+    const namen = [sp.arten.Training, sp.arten.Spiel];
+    const spielTage = new Set((spiele || []).map((x) => x.datum));
+    const aus = new Set(ausgefallen || []);
+    const out = [];
+    for (let i = 0; i <= TRAINING_RUECKBLICK; i++) {
+      const d = addTage(heute, -i);
+      if (d < E.start || !tage.includes(wochentag(d)) || spielTage.has(d) || aus.has(d)) continue;
+      if (rows.some((r) => r.datum === d && namen.includes(r.uebung))) continue;
+      out.push(d);
+    }
+    return out;
+  }
+  /** Gute Alternative, wenn ein Training ausfällt. Nach festen Regeln, nie eine Diagnose; nichts wird automatisch eingetragen.
+      -> { titel, text } */
+  function trainingErsatz(id, datum, rows, spiele) {
+    const spielBald = (spiele || []).some((x) => x.datum === addTage(datum, 1) || x.datum === addTage(datum, 2))
+      || rows.some((r) => SPORT_IDS.some((m) => SPORTARTEN[m].typ === 'mannschaft' && r.uebung === SPORTARTEN[m].arten.Spiel) && (r.datum === addTage(datum, 1) || r.datum === addTage(datum, 2)));
+    if (spielBald) return { titel: 'Erholen statt nachholen', text: 'In den nächsten 2 Tagen ist ein Spiel. Nichts Hartes nachholen: 10 bis 15 Minuten Mobilisieren und ein lockerer Spaziergang, früh schlafen.' };
+    const beinMorgen = kraftTageIdx().length > 0 && !!E.beinTag && wochentag(addTage(datum, 1)) === WOCHENTAGE.indexOf(E.beinTag);
+    if (beinMorgen) return { titel: 'Locker, ohne Beine', text: 'Morgen ist der schwere Beintag. Mach 15 bis 20 Minuten Rumpf und Oberkörper (Dead Bug, Seitstütz, Liegestütz-Plus, Y-T-W in Bauchlage), 2 Sätze, nicht bis zur Erschöpfung. Keine Sprünge, keine Beine.' };
+    if (E.module.radfahren) return { titel: 'Lockere Ausdauer', text: 'Radfahren, 30 bis 40 Minuten locker (RPE 4 bis 5, du kannst dich dabei unterhalten). Schont das Knie mehr als Laufen. Trag es danach im Reiter Radfahren ein.' };
+    if (E.module.laufen) return { titel: 'Lockere Ausdauer', text: 'Laufen, 25 bis 35 Minuten locker (RPE 4 bis 5, du kannst dich dabei unterhalten), nur schmerzfrei. Trag es danach im Reiter Laufen ein.' };
+    return { titel: 'Kräftigung ohne Geräte', text: '20 bis 30 Minuten zu Hause: Rumpf, Knie und Beine, Oberkörper und Rücken aus den Karten „Warm-up und Kräftigung“ weiter unten (2 Sätze), dazu 10 Minuten Mobilisieren. Keine Sprünge, nur so tief, wie es schmerzfrei bleibt.' };
+  }
+
   // ---------- Ausdauer: Einheitentyp, Leistung (FTP, Critical Power), Zonen, Vorschlag ----------
   /* Typ und Watt stehen vorn in der Notiz, z. B. „[Intervall · 245 W] 4 x 8 Min.“, damit das CSV-Format gleich bleibt.
      Ohne Leistungsmesser bleibt Watt leer; dann rechnet die App mit Tempo (Strecke und Dauer). */
@@ -1685,7 +1722,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,

@@ -39,7 +39,7 @@
 
   // ---------- Speicher ----------
   let speicherOk = true; let speicherGrund = ''; let ladeHinweis = '';
-  const leererStand = () => ({ haptik: true, rows: [], zurueckgestellt: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, einschraenkungen: [], ausdauerplan: {}, eingerichtet: false });
+  const leererStand = () => ({ haptik: true, rows: [], zurueckgestellt: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, einschraenkungen: [], ausdauerplan: {}, ausgefallen: {}, eingerichtet: false });
   /** Kopie von unlesbarem Speicherinhalt, damit der erste Speichervorgang ihn nicht überschreibt */
   function defektSichern(roh) {
     try { localStorage.setItem(KEY + '-defekt', roh); } catch (e) { /* egal */ }
@@ -66,11 +66,16 @@
       const r = L.ausdauerPlanPruefen(id, s.ausdauerplan[id]);
       if (r.plan) ap[id] = r.plan; else ladeHinweis = (ladeHinweis ? ladeHinweis + ' ' : '') + 'Dein gespeicherter Plan für ' + L.SPORTARTEN[id].name + ' ist ungültig (' + r.fehler[0] + ') und wurde nicht geladen. Importiere ihn neu.';
     });
+    const aus = {};   // ausgefallene Trainings je Mannschaftssportart: nur gültige Datumsangaben, höchstens 60 je Sportart
+    if (s.ausgefallen && typeof s.ausgefallen === 'object' && !Array.isArray(s.ausgefallen)) Object.keys(s.ausgefallen).forEach((id) => {
+      if (!L.SPORTARTEN[id] || L.SPORTARTEN[id].typ !== 'mannschaft' || !Array.isArray(s.ausgefallen[id])) return;
+      aus[id] = s.ausgefallen[id].filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-60);
+    });
     // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
     const alt = s.eingerichtet === true || t.gut.length > 0 || zurueck.length > 0 || !!s.einstellungen || !!s.plan;
     return { haptik: s.haptik !== false, rows: t.gut, zurueckgestellt: zurueck, profil: s.profil && typeof s.profil === 'object' ? s.profil : {}, sicherung: s.sicherung || null,
       plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
-      einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, einschraenkungen: einschr, ausdauerplan: ap, eingerichtet: alt };
+      einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, einschraenkungen: einschr, ausdauerplan: ap, ausgefallen: aus, eingerichtet: alt };
   }
   /** Warnung ganz oben im aktuellen Reiter: Speichern gescheitert oder Hinweis vom Laden */
   function speicherBanner() {
@@ -114,7 +119,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { planModus: false, uebEdit: null, tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {} };
+  const ui = { planModus: false, uebEdit: null, tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {}, ausfall: null };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -500,6 +505,55 @@
           el('div', { class: 'leise' }, u.hinweis))))));
   }
 
+  /** Regelmäßige Trainings stehen fertig zum Eintragen da (Dauer vorbelegt, RPE wählen, speichern) oder „fiel aus“ mit einer Alternative.
+      Nichts wird automatisch eingetragen: kein Eintrag heißt kein Training. */
+  function trainingKarten(id) {
+    const sp = L.SPORTARTEN[id];
+    const karten = [];
+    const spieleAlle = alleSpiele(id);
+    const neuerEintrag = (d, min, rpe) => {
+      S.rows = S.rows.filter((r) => !(r.datum === d && r.uebung === sp.arten.Training))
+        .concat({ datum: d, uebung: sp.arten.Training, satz: 1, gewicht: 0, reps: min, rpe, notiz: '' });
+      speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + sp.name + '-Training am ' + datumKurz(d); render();
+    };
+    // Nach „fiel aus“: Alternative (nur für heute und später, für vergangene Tage ist sie sinnlos)
+    if (ui.ausfall && ui.ausfall.id === id && ui.ausfall.datum >= heute) {
+      const a = ui.ausfall; const e = L.trainingErsatz(id, a.datum, S.rows, spieleAlle);
+      karten.push(el('div', { class: 'karte' }, el('h2', {}, 'Training ' + datumKurz(a.datum) + ' fiel aus. Alternative: ' + e.titel),
+        el('div', {}, e.text), el('div', { class: 'leise', style: 'margin-top:6px' }, 'Ein Vorschlag nach festen Regeln, kein Muss. Bei Schmerzen abbrechen und Physio fragen.'),
+        el('div', { class: 'zeile', style: 'margin-top:8px' },
+          el('button', { class: 'knopf leise', style: 'flex:1', onclick: () => { ui.ausfall = null; render(); } }, 'Verstanden'),
+          el('button', { class: 'knopf leise', style: 'flex:1', onclick: () => {
+            S.ausgefallen[id] = (S.ausgefallen[id] || []).filter((x) => x !== a.datum); ui.ausfall = null; speichern(); render();
+          } }, 'Rückgängig'))));
+    }
+    const offen = L.offeneTrainings(S.rows, id, heute, spieleAlle, S.ausgefallen[id] || []);
+    if (!offen.length) return karten;
+    const zeilen = offen.map((d) => {
+      const dauer = el('input', { type: 'text', inputmode: 'numeric', value: String(L.TRAINING_STANDARD_MIN), 'aria-label': 'Dauer des Trainings in Minuten' });
+      const rpeWahl = el('select', { 'aria-label': 'RPE des Trainings' }, el('option', { value: '' }, 'RPE'), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
+      const fehler = el('div', { class: 'banner rot', hidden: true });
+      const knopf = el('button', { class: 'knopf', style: 'flex:1' }, 'Eintragen');
+      knopf.addEventListener('click', () => {
+        const r = L.leseZahl(dauer.value);
+        if (r.fehler || r.leer || !Number.isInteger(r.wert) || r.wert < 1 || r.wert > 300) { fehler.hidden = false; fehler.textContent = 'Die Dauer muss eine ganze Zahl von 1 bis 300 Minuten sein.'; return; }
+        neuerEintrag(d, r.wert, rpeWahl.value ? Number(rpeWahl.value) : null);
+      });
+      const aus = el('button', { class: 'knopf leise', style: 'flex:1', onclick: () => {
+        S.ausgefallen[id] = (S.ausgefallen[id] || []).concat(d).slice(-60); ui.ausfall = { id, datum: d }; speichern(); haptik('doppelt');
+        if (d < heute) ui.meldung = 'Training am ' + datumKurz(d) + ' als ausgefallen vermerkt.';
+        render();
+      } }, 'Fiel aus');
+      return el('div', { class: 'warm' }, el('div', { class: 'zeile spreizen' }, el('b', {}, (d === heute ? 'Heute' : TAGE[L.wochentag(d)]) + ', ' + datumKurz(d)), el('span', { class: 'leise' }, 'Training laut Plan')),
+        el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
+        fehler, el('div', { class: 'zeile', style: 'margin-top:6px' }, knopf, aus));
+    });
+    karten.push(el('div', { class: 'karte' }, el('h2', {}, 'Training eintragen'),
+      el('div', { class: 'leise' }, 'Dauer ist mit ' + L.TRAINING_STANDARD_MIN + ' Minuten vorbelegt: ändern, wenn es kürzer oder länger war. RPE: 2 = sehr leicht, 10 = alles gegeben. Ausgefallen? Tippe auf „Fiel aus“.'),
+      zeilen));
+    return karten;
+  }
+
   function mannschaftAnsicht(id) {
     const sp = L.SPORTARTEN[id];
     const namen = Object.values(sp.arten);
@@ -507,6 +561,8 @@
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     ui.mDatum = ui.mDatum || heute;
     ui.mArt = ui.mArt || 'Training';
+
+    trainingKarten(id).forEach((k) => wurzel.append(k));
 
     const kommend = alleSpiele(id).filter((x) => x.datum >= heute).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
@@ -1340,7 +1396,7 @@
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Alle Daten löschen'),
       doppeltipp('knopf rot voll', 'Alles löschen', 'Wirklich ALLES löschen? Nochmal tippen (vorher exportieren)', () => {
-        S.rows = []; S.sicherung = null; speichern(); render();
+        S.rows = []; S.ausgefallen = {}; S.sicherung = null; speichern(); render();
       })));
     return wurzel;
   }
