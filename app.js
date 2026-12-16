@@ -1556,7 +1556,7 @@
     }
     L.SPORT_IDS.filter((id) => e.module[id]).forEach((id) => {
       const sp = L.SPORTARTEN[id]; const mann = sp.typ === 'mannschaft';
-      wurzel.append(el('div', { class: 'karte' }, el('h2', {}, mann ? sp.name + '-Training' : sp.name + ' (geplante Tage)'),
+      wurzel.append(el('div', { class: 'karte', style: '--akzent:' + sp.farbe }, el('h2', {}, mann ? sp.name + '-Training' : sp.name + ' (geplante Tage)'),   // Tage in der Farbe der Sportart
         tagWahl(e[sp.tage], (neu) => aendern({ [sp.tage]: neu }), !mann),
         el('div', { class: 'leise' }, mann ? 'An diesen Tagen zeigt der Kalender Training. Spiele trägst du im Reiter ein.'
           : 'Optional. Geplante Tage erscheinen im Kalender, und vor dem Beintag gibt es einen Hinweis. Einheiten trägst du im Reiter ein.')));
