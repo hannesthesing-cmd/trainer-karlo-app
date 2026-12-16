@@ -454,6 +454,10 @@
       el('div', {}, el('h1', {}, 'Training'), el('div', { class: 'leise' }, 'KW ' + kw(mo) + ' · ' + datumKurz(mo) + '–' + datumKurz(L.addTage(mo, 6)))),
       el('span', { class: 'badge ' + (typ === 'deload' || typ === 'spielwoche' ? 'deload' : '') }, TYP_NAME[typ])));
 
+    const wiegen = L.wiegenHinweis(S.rows, heute);
+    if (wiegen) wurzel.append(el('div', { class: 'banner blau' }, el('div', {}, wiegen),
+      el('button', { class: 'knopf', style: 'margin-top:8px', onclick: () => { ui.tab = 'verlauf'; ui.meldung = ''; render(); const k = document.getElementById('koerperwerte'); if (k) k.scrollIntoView(); } }, 'Jetzt wiegen')));
+
     wurzel.append(el('div', { class: 'zeile' },
       el('button', { class: 'knopf leise', 'aria-label': 'Vorherige Woche', onclick: () => { ui.datum = L.addTage(ui.datum, -7); render(); } }, '◀'),
       el('div', { class: 'chips', style: 'flex:1' }, kraftWT().map((i) => {
@@ -950,7 +954,7 @@
       S.rows = S.rows.filter((x) => !(x.uebung === art.value && x.datum === datum.value)).concat({ datum: datum.value, uebung: art.value, satz: 1, gewicht: r.wert, reps: null, rpe: null, notiz: '' });
       speichern(); haptik('ok'); rerender();
     });
-    return el('div', { class: 'karte' }, el('h2', {}, 'Körperwerte eintragen'),
+    return el('div', { class: 'karte', id: 'koerperwerte' }, el('h2', {}, 'Körperwerte eintragen'),
       el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Nabelhöhe, Hals unter dem Kehlkopf.'),
       el('label', {}, 'Messwert'), art, el('label', {}, 'Wert'), wert, el('label', {}, 'Datum'), datum, fehler, knopf);
   }
@@ -1536,6 +1540,10 @@
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Wochenrhythmus'),
       el('label', {}, 'Start (wird auf den Montag der Woche gesetzt)'), start,
       el('label', {}, 'Deload-Woche (weniger Sätze, Gewichte halten)'), takt));
+
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Wiege-Erinnerung'),
+      schalter('Erinnern, wenn ich heute noch nicht gewogen habe', e.wiegenErinnerung, (v) => aendern({ wiegenErinnerung: v })),
+      el('div', { class: 'leise' }, 'Der Hinweis steht oben im Reiter Training, bis du dein Körpergewicht einträgst. Die App erinnert nur, wenn du sie öffnest. Aus bedeutet: kein Hinweis, deine Gewichte bleiben erhalten.')));
 
     if (kannVibrieren) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Vibration'),
       schalter('Vibration beim Speichern und Entfernen', S.haptik !== false, (v) => { S.haptik = v; speichern(); haptik('ok'); }),

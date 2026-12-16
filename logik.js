@@ -45,7 +45,7 @@
     return {
       module: { kraft: false, volleyball: false, fussball: false, laufen: false, radfahren: false },
       kraftTage: ['Mo', 'Mi', 'Fr'], volleyTage: ['Di', 'Do'], fussballTage: ['Di', 'Do'], laufTage: ['Sa'], radTage: ['So'],
-      beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {},
+      beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {}, wiegenErinnerung: true,
     };
   }
   let E = standardEinstellungen();
@@ -90,6 +90,7 @@
       festeWochen: festeBereinigen(x.festeWochen),
       freieTage: Array.isArray(x.freieTage) ? [...new Set(x.freieTage.filter(istDatum))].sort() : d.freieTage,
       tagesnamen: namenBereinigen(x.tagesnamen),
+      wiegenErinnerung: typeof x.wiegenErinnerung === 'boolean' ? x.wiegenErinnerung : d.wiegenErinnerung,
     };
   }
   function setzeEinstellungen(e) { E = einstellungenBereinigen(e); return E; }
@@ -420,6 +421,7 @@
         if (e.festeWochen !== undefined && !(e.festeWochen && typeof e.festeWochen === 'object' && !Array.isArray(e.festeWochen) && Object.keys(e.festeWochen).every((k) => istDatum(k) && WOCHENTYPEN.includes(e.festeWochen[k])))) f('Einstellungen: „festeWochen“ braucht echte Datumsangaben und einen Typ aus ' + WOCHENTYPEN.join(', ') + '.');
         if (e.freieTage !== undefined && !(Array.isArray(e.freieTage) && e.freieTage.every(istDatum))) f('Einstellungen: „freieTage“ muss eine Liste echter Datumsangaben sein.');
         if (e.deloadAlle !== undefined && !(Number.isInteger(e.deloadAlle) && e.deloadAlle >= 3 && e.deloadAlle <= 8)) f('Einstellungen: „deloadAlle“ muss eine ganze Zahl von 3 bis 8 sein.');
+        if (e.wiegenErinnerung !== undefined && typeof e.wiegenErinnerung !== 'boolean') f('Einstellungen: „wiegenErinnerung“ muss true oder false sein.');
         if (e.beinTag !== undefined && e.beinTag !== '' && !WOCHENTAGE.includes(e.beinTag)) f('Einstellungen: „beinTag“ muss ein Wochentag oder leer sein.');
         if (!fehler.length) {
           const b = einstellungenBereinigen({ ...e, module: { ...standardEinstellungen().module, ...(e.module || {}) } });
@@ -969,6 +971,12 @@
     const geplant = ids.filter((id) => tagIndex(E[SPORTARTEN[id].tage]).includes(wochentag(vortag)));
     if (geplant.length) return 'Am Vortag ist ' + geplant.map((id) => SPORTARTEN[id].name).join(' und ') + ' geplant. Halte es locker (RPE bis 6), damit die Beine für den Beintag frisch sind.';
     return null;
+  }
+
+  /** Erinnerung ans Wiegen: Text, solange heute noch kein Körpergewicht steht und die Erinnerung an ist (Einstellung wiegenErinnerung), sonst null */
+  function wiegenHinweis(rows, heute) {
+    if (!E.wiegenErinnerung || rows.some((r) => r.uebung === 'Körpergewicht' && r.datum === heute)) return null;
+    return 'Heute noch nicht gewogen. Morgens nüchtern wiegen, dann stimmt dein Wochenschnitt.';
   }
 
   // ---------- Mannschaftstraining: regelmäßige Trainings zum Eintragen, Alternative bei „fiel aus“ ----------
@@ -1732,7 +1740,7 @@
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
-    addTage, montag, wochentag, heuteIso, fmt,
+    addTage, montag, wochentag, heuteIso, fmt, wiegenHinweis,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
     VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, zeitraumPunkte, wochenPunkte, segmente, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
