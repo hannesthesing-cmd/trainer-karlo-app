@@ -611,7 +611,7 @@
       spielFehler, spielKnopf,
       bearbeitet ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; ui.mPlan = null; render(); } }, 'Abbrechen') : null,
       planSpiel || (alt && alt.uebung === sp.arten.Spiel)
-        ? doppeltipp('knopf leise voll', 'Spiel löschen', 'Wirklich löschen? Nochmal tippen', () => {
+        ? doppeltipp('knopf rot voll', 'Spiel löschen', 'Wirklich löschen? Nochmal tippen', () => {
           const d0 = planSpiel ? planSpiel.datum : alt.datum;
           if (planSpiel) S.spielplan = L.spielplanEntfernen(S.spielplan, id, d0);
           else S.rows = S.rows.filter((r) => r !== alt);
