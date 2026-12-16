@@ -1,5 +1,5 @@
 /* Offline-Cache: erst Cache, im Hintergrund aktualisieren. Version erhöhen, wenn sich Dateien ändern. */
-const CACHE = 'trainer-karlo-v60';
+const CACHE = 'trainer-karlo-v61';
 const DATEIEN = ['./', 'index.html', 'app.js', 'logik.js', 'warmup.js', 'manifest.json', 'icon.png'];
 
 self.addEventListener('install', (e) => {

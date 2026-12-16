@@ -854,7 +854,7 @@
     const sp = L.SPORTARTEN[id]; const plan = S.ausdauerplan[id];
     const imp = profilImport();
     const einfuegen = () => [
-      el('div', { class: 'leise' }, 'Der Plan entsteht im Chat, weil dort nachgefragt werden kann (Ziel, Testwerte, Zeit, Beschwerden). Prompt kopieren, im Chat beantworten, die JSON-Antwort hier einfügen.'),
+      el('div', { class: 'leise' }, 'Der Plan entsteht im Chat, weil dort nachgefragt werden kann (Ziel, Testwerte, Zeit, Beschwerden). Prompt kopieren, im Chat beantworten, den vorgelesenen Plan mit Wünschen anpassen, die JSON-Antwort hier einfügen.'),
       el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptAusdauer(id, { einschr: S.einschraenkungen, referenz: referenzText(id) }), 'Prompt kopiert. Jetzt in einen Chat einfügen und die Fragen beantworten.') }, 'Prompt für den ' + sp.name + '-Plan kopieren'),
       el('label', {}, 'Plan einfügen'), imp.feld, imp.knoepfe, imp.aus];
     if (!plan) return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'), einfuegen());
