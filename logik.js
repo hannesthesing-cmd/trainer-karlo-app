@@ -382,7 +382,7 @@
 
   // ---------- Profil-Datei (Version 2): Einstellungen, Plan, Spielplan, Ernährung, Körperwerte ----------
   const KOERPERWERTE = { 'Körpergewicht': [30, 300], 'Taille': [40, 200], 'Hals': [20, 70], 'Sprunghöhe': [10, 150] };
-  const PROFIL_TEILE = ['einstellungen', 'plan', 'spielplan', 'ernaehrung', 'koerperwerte'];
+  const PROFIL_TEILE = ['einstellungen', 'plan', 'spielplan', 'ernaehrung', 'koerperwerte', 'einschraenkungen', 'ausdauerplan'];
 
   /** Prüft ein eingefügtes Profil (Text oder Objekt). Auch eine reine Übungsliste ist erlaubt.
       -> { profil | null, fehler: [Text], vorschau: [Text] }. Nichts wird übernommen, solange es Fehler gibt. */
@@ -497,6 +497,42 @@
         if (liste.length) vorschau.push('Körperwerte: ' + [...new Set(liste.map((x) => x.art))].join(', '));
       }
     }
+    if ('einschraenkungen' in daten) {
+      const l = daten.einschraenkungen;
+      if (Array.isArray(l) && l.length <= 6 && l.every((t) => typeof t === 'string' && t.trim() && t.length <= 160)) {
+        profil.einschraenkungen = l.map((t) => t.trim());
+        vorschau.push('Einschränkungen: ' + (profil.einschraenkungen.length ? profil.einschraenkungen.join('; ') : 'keine'));
+      } else f('Einschränkungen: muss eine Liste mit höchstens 6 Texten (je bis 160 Zeichen) sein, z. B. ["Knie: Landungen vorsichtig steigern"]. Ohne Einschränkungen: [].');
+    }
+    if ('ausdauerplan' in daten) {
+      const ap = daten.ausdauerplan;
+      if (!ap || typeof ap !== 'object' || Array.isArray(ap)) f('Ausdauerplan: muss pro Sportart einen Eintrag haben, z. B. { "radfahren": { … } }.');
+      else {
+        profil.ausdauerplan = {};
+        Object.keys(ap).forEach((id) => {
+          if (!SPORTARTEN[id] || SPORTARTEN[id].typ !== 'ausdauer') { f('Ausdauerplan: „' + id + '“ ist keine Ausdauer-Sportart (laufen oder radfahren).'); return; }
+          const r = ausdauerPlanPruefen(id, ap[id]);
+          if (r.fehler.length) { r.fehler.forEach((x) => f('Ausdauerplan ' + SPORTARTEN[id].name + ', ' + x)); return; }
+          profil.ausdauerplan[id] = r.plan;
+          const anz = r.plan.wochen.reduce((a, w) => a + w.einheiten.length, 0);
+          vorschau.push('Plan ' + SPORTARTEN[id].name + ': ' + r.plan.wochen.length + ' Wochen ab ' + r.plan.start + ', ' + anz + ' Einheiten' + (r.plan.ziel ? ', Ziel: ' + r.plan.ziel : '') + ' (Basis: ' + ({ ftp: 'FTP', cp: 'Critical Power', rpe: 'Anstrengung (RPE)' })[r.plan.referenz] + ')');
+          r.warnungen.forEach((x) => vorschau.push('Hinweis: ' + x));
+        });
+      }
+    }
+    if (!fehler.length && profil.ausdauerplan) {   // Sportart und Tage aus dem Plan übernehmen, sonst gäbe es keinen Reiter
+      const ids = Object.keys(profil.ausdauerplan);
+      if (ids.length) {
+        const basis = profil.einstellungen ? profil.einstellungen : einstellungen();
+        const neu = { ...basis, module: { ...basis.module } };
+        ids.forEach((id) => {
+          const tage = [...new Set(profil.ausdauerplan[id].wochen.flatMap((w) => w.einheiten.map((e) => e.tag)))];
+          if (!neu.module[id]) vorschau.push(SPORTARTEN[id].name + ' wird in den Einstellungen eingeschaltet.');
+          neu.module[id] = true; neu[SPORTARTEN[id].tage] = WOCHENTAGE.filter((t) => tage.includes(t));
+        });
+        profil.einstellungen = einstellungenBereinigen(neu);
+      }
+    }
     return fehler.length ? { profil: null, fehler, vorschau: [] } : { profil, fehler: [], vorschau };
   }
 
@@ -509,6 +545,8 @@
     out.plan = t.plan || [];
     if (t.spielplan && Object.keys(t.spielplan).some((k) => (t.spielplan[k] || []).length)) out.spielplan = t.spielplan;
     if (t.ernaehrung && Object.keys(t.ernaehrung).length) out.ernaehrung = t.ernaehrung;
+    if (t.einschraenkungen && t.einschraenkungen.length) out.einschraenkungen = t.einschraenkungen;
+    if (t.ausdauerplan && Object.keys(t.ausdauerplan).length) out.ausdauerplan = t.ausdauerplan;
     const kw = (t.rows || []).filter((r) => KOERPERWERTE[r.uebung]).sort((a, b) => (a.datum < b.datum ? -1 : 1))
       .map((r) => ({ datum: r.datum, art: r.uebung, wert: r.gewicht, ...(r.notiz ? { notiz: r.notiz } : {}) }));
     if (kw.length) out.koerperwerte = kw;
@@ -518,7 +556,43 @@
       '  "plan": [' + (out.plan.length ? '\n' + out.plan.map((u) => '    ' + ein(u)).join(',\n') + '\n  ' : '') + ']' +
       (out.spielplan ? ',\n  "spielplan": {\n' + Object.keys(out.spielplan).map((k) => '    ' + ein(k) + ': [\n' + out.spielplan[k].map((x) => '      ' + ein(x)).join(',\n') + '\n    ]').join(',\n') + '\n  }' : '') +
       (out.ernaehrung ? ',\n  "ernaehrung": ' + ein(out.ernaehrung) : '') +
+      (out.einschraenkungen ? ',\n  "einschraenkungen": ' + ein(out.einschraenkungen) : '') +
+      (out.ausdauerplan ? ',\n  "ausdauerplan": ' + JSON.stringify(out.ausdauerplan, null, 2).replace(/\n/g, '\n  ') : '') +
       (out.koerperwerte ? ',\n  "koerperwerte": [\n' + out.koerperwerte.map((x) => '    ' + ein(x)).join(',\n') + '\n  ]' : '') + '\n}\n';
+  }
+
+  /** Prompt für einen ausführlichen Ausdauer-Plan (Laufen oder Radfahren). ctx: { einschr: [Texte], referenz: Text oder '' } */
+  function planPromptAusdauer(id, ctx) {
+    const c = ctx || {};
+    const rad = id === 'radfahren';
+    const name = SPORTARTEN[id].name;
+    const beispiel = rad
+      ? { referenz: 'ftp', ziel: 'Grundlagenausdauer aufbauen', start: montag(heuteIso()), wochen: [
+        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: 'Mi', typ: 'Test', min: 60, hinweis: '20-Minuten-Test, davor 15 Min. einrollen' }, { tag: 'Sa', typ: 'Locker', min: 60, prozent: [56, 75] }] },
+        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: 'Di', typ: 'Intervall', min: 75, prozent: [91, 105], intervalle: { anzahl: 4, arbeitMin: 8, pauseMin: 4 } }, { tag: 'Sa', typ: 'Lang', min: 90, prozent: [56, 75] }] }] }
+      : { referenz: 'cp', ziel: 'Schneller über 10 km', start: montag(heuteIso()), wochen: [
+        { name: 'Woche 1', typ: 'test', einheiten: [{ tag: 'Mo', typ: 'Test', min: 30, hinweis: '3-Minuten-Maximallauf' }, { tag: 'Sa', typ: 'Locker', min: 40, prozent: [65, 80] }] },
+        { name: 'Woche 2', typ: 'aufbau', einheiten: [{ tag: 'Di', typ: 'Intervall', min: 50, prozent: [100, 115], intervalle: { anzahl: 5, arbeitMin: 3, pauseMin: 2 } }, { tag: 'Sa', typ: 'Lang', min: 60, rpe: [3, 5] }] }] };
+    return 'Du bist mein Ausdauertrainer. Erstelle mir einen ausführlichen ' + name + '-Plan für meine Trainings-App.\n\n' +
+      (c.referenz ? 'Meine aktuellen Werte laut App: ' + c.referenz + '.\n' : '') +
+      (c.einschr && c.einschr.length ? 'Meine Einschränkungen laut Profil: ' + c.einschr.join('; ') + '. Berücksichtige sie, stelle keine Diagnosen und empfiehl bei Schmerzen Arzt oder Physio.\n' : '') +
+      '\nSCHRITT 1: Stelle mir zuerst alle Fragen auf einmal und warte auf meine Antworten:\n' +
+      '- Was ist mein Ziel (z. B. Grundlagenausdauer, ein Rennen oder Lauf mit Datum und Strecke, Abnehmen, höhere ' + (rad ? 'FTP' : 'Critical Power oder Tempo') + ')?\n' +
+      '- ' + (rad ? 'Habe ich einen Leistungsmesser? Wenn ja: Wie lautet meine FTP und wie wurde sie gemessen? Wenn nein: Plane in der ersten Woche einen Test ein oder arbeite mit der Anstrengung (RPE).' : 'Habe ich einen Lauf-Leistungsmesser? Kenne ich meine Critical Power in Watt oder mein kritisches Tempo? Wenn nein: Plane in der ersten Woche Maximal-Tests (z. B. 3, 7 und 12 Minuten an verschiedenen Tagen) ein oder arbeite mit der Anstrengung (RPE).') + '\n' +
+      '- Wie viel Erfahrung habe ich, und wie viele Stunden pro Woche und an welchen Tagen kann ich trainieren?\n' +
+      '- Welche anderen Sportarten mache ich (Krafttraining, Mannschaftssport)? Lege harte Einheiten nicht auf den Tag vor dem schweren Beintraining (aktuell: ' + (E.beinTag || 'keiner eingestellt') + ').\n' +
+      '- Habe ich Verletzungen, Beschwerden oder Einschränkungen? Stelle keine Diagnosen, plane vorsichtig und empfiehl bei Schmerzen Arzt oder Physio.\n' +
+      '- Ab welchem Montag soll der Plan starten und wie viele Wochen soll er dauern (1 bis 52, meist 8 bis 16)?\n\n' +
+      'SCHRITT 2: Antworte dann NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
+      'Regeln für das JSON:\n' +
+      '- Oberstes Feld „ausdauerplan“ mit dem Eintrag „' + id + '“. Optional ein Feld „einschraenkungen“: Liste mit höchstens 6 kurzen Texten zu meinen Beschwerden (nur wenn ich welche genannt habe).\n' +
+      '- Felder des Plans: referenz ("' + (rad ? 'ftp", "cp" oder "rpe' : 'cp" oder "rpe') + '"), ziel (kurzer Text), start (Montag, JJJJ-MM-TT), wochen.\n' +
+      '- Jede Woche: name (optional), typ ("aufbau", "deload" oder "test"), einheiten (Liste, höchstens 7, eine pro Tag, darf leer sein).\n' +
+      '- Jede Einheit: tag (Mo, Di, Mi, Do, Fr, Sa, So), typ ("Locker", "Intervall", "Lang" oder "Test"), min (Gesamtdauer in Minuten, ganze Zahl 10 bis 600), optional prozent [von, bis] (30 bis 200, in Prozent von ' + (rad ? 'FTP bzw. CP' : 'Critical Power') + ', nur wenn referenz nicht "rpe" ist), optional rpe [von, bis] (1 bis 10), optional intervalle { "anzahl", "arbeitMin", "pauseMin" } (Gesamtdauer muss reichen), optional hinweis (Text bis 200 Zeichen).\n' +
+      '- Rechne nicht in Watt um, gib Prozentwerte an: Die App rechnet mit meinem aktuellen Testwert in ' + (rad ? 'Watt' : 'Watt oder Pace') + ' um und passt sich nach jedem neuen Test an.\n' +
+      '- Richtwerte: ' + (rad ? 'Locker 56–75 %, Tempo 76–90 %, Schwelle 91–105 %, hohe Belastung 106–120 % der FTP.' : 'Locker 65–80 %, Mittel 80–90 %, Schwelle 90–100 %, Intervall 100–115 % der Critical Power.') + '\n' +
+      '- Steigere die Wochenminuten höchstens um etwa 10 %, plane alle 3 bis 4 Wochen eine Deload-Woche (ca. 30 % weniger) und höchstens 2 bis 3 harte Einheiten (Intervall oder Test) pro Woche. Viele Einheiten locker (ca. 80 %).\n\n' +
+      'So sieht das Format aus (nur als Beispiel, nicht als Plan):\n' + JSON.stringify({ ausdauerplan: { [id]: beispiel } }, null, 2) + '\n';
   }
 
   /** Erst-Prompt: Der Chat fragt Sportarten, Tage, Ziele und Ernährung ab und liefert die Profil-Datei */
@@ -538,14 +612,14 @@
       '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Laufen, Radfahren.\n\n' +
       '2. Zu jeder gewählten Sportart:\n' +
       '- Fußball und Volleyball: An welchen Tagen ist Mannschaftstraining? Wann sind die Spieltage? Das Spielplan-Datum (und ob Heim oder Auswärts, Gegner) ist optional, ich kann auch „überspringen“ sagen und die Spiele später in der App eintragen.\n' +
-      '- Laufen und Radfahren: An welchen Tagen mache ich das ungefähr regelmäßig? Optional, „keine festen Tage“ ist erlaubt.\n' +
-      '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
+      '- Laufen und Radfahren: An welchen Tagen mache ich das ungefähr regelmäßig? Optional, „keine festen Tage“ ist erlaubt. Wenn ich einen ausführlichen Ausdauerplan will (Ziel, FTP oder Critical Power, Wochenzeit), erstelle ihn danach getrennt: Dafür gibt es in der App im Reiter Laufen bzw. Radfahren einen eigenen Prompt.\n' +
+      '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen; fasse sie kurz als Liste „einschraenkungen“ zusammen, sonst leere Liste)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
       '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
       'ERNÄHRUNGSTIPPS: Frage mich dafür NICHTS zu meinem Alltag, meinen Essenszeiten oder meinem Beruf. Schreibe die Tipps nur aus meinen Sportarten, Trainingstagen und meinem Ziel, ohne Uhrzeiten und ohne Annahmen über mein Leben.\n\n' +
       '4. Fasse alles kurz zusammen und frage, ob es stimmt.\n\n' +
       'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
       'REGELN FÜR DAS JSON:\n' +
-      '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional).\n' +
+      '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional), einschraenkungen (optional: Liste mit höchstens 6 kurzen Texten, z. B. ["Knie: Landungen vorsichtig steigern"], nur wenn ich Beschwerden genannt habe).\n' +
       '- einstellungen.module: true/false für kraft, volleyball, fussball, laufen, radfahren.\n' +
       '- einstellungen.kraftTage, volleyTage, fussballTage, laufTage, radTage: Listen mit Mo, Di, Mi, Do, Fr, Sa, So (laufTage und radTage dürfen leer sein).\n' +
       '- einstellungen.beinTag: Wochentag des schweren Beintrainings oder "" (keiner). Lass start und deloadAlle weg, außer ich wünsche es anders.\n' +
@@ -901,9 +975,104 @@
   }
   const zoneText = (z) => (z ? z.text : '');
 
+
+  // ---------- Ausdauer-Plan (kommt per Import aus dem Chat, die App prüft, rechnet in Watt oder Pace um und zeigt ihn an) ----------
+  const PLAN_REFERENZ = ['ftp', 'cp', 'rpe'];
+  const WOCHENTYPEN_AUSDAUER = ['aufbau', 'deload', 'test'];
+  /** Prüft den Plan einer Sportart. -> { plan, fehler: [], warnungen: [] }. Prozentwerte beziehen sich auf FTP oder Critical Power, so passt sich der Plan nach einem neuen Test an. */
+  function ausdauerPlanPruefen(id, eingabe) {
+    const fehler = []; const warnungen = []; const f = (t) => fehler.push(t);
+    const x = eingabe;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return { plan: null, fehler: ['muss ein Eintrag mit „start“ und „wochen“ sein.'], warnungen };
+    const rad = id === 'radfahren';
+    const referenz = x.referenz === undefined ? 'rpe' : x.referenz;
+    if (!PLAN_REFERENZ.includes(referenz) || (referenz === 'ftp' && !rad)) f('„referenz“ muss ' + (rad ? '"ftp", ' : '') + '"cp" oder "rpe" sein.');
+    if (x.ziel !== undefined && x.ziel !== null && !(typeof x.ziel === 'string' && x.ziel.length <= 120)) f('„ziel“ muss ein Text bis 120 Zeichen sein.');
+    if (!istDatum(x.start)) f('„start“ muss ein echtes Datum JJJJ-MM-TT sein.');
+    else if (pruefeDatumEingabe(x.start, null).fehler) f('„start“ muss im Jahr 2000 bis 2100 liegen.');
+    if (!Array.isArray(x.wochen) || x.wochen.length < 1 || x.wochen.length > 52) { f('„wochen“ muss eine Liste mit 1 bis 52 Wochen sein.'); return { plan: null, fehler, warnungen }; }
+    const wochen = [];
+    x.wochen.forEach((w, wi) => {
+      const nr = 'Woche ' + (wi + 1) + ': ';
+      if (!w || typeof w !== 'object' || !Array.isArray(w.einheiten)) { f(nr + 'braucht eine Liste „einheiten“ (darf leer sein).'); return; }
+      const typ = w.typ === undefined ? 'aufbau' : w.typ;
+      if (!WOCHENTYPEN_AUSDAUER.includes(typ)) { f(nr + '„typ“ muss aufbau, deload oder test sein.'); return; }
+      if (w.einheiten.length > 7) { f(nr + 'höchstens 7 Einheiten.'); return; }
+      const tage = new Set(); const einheiten = [];
+      w.einheiten.forEach((e, ei) => {
+        const en = nr + 'Einheit ' + (ei + 1) + ': ';
+        if (!e || typeof e !== 'object') { f(en + 'muss ein Eintrag sein.'); return; }
+        if (!WOCHENTAGE.includes(e.tag)) { f(en + '„tag“ muss Mo, Di, Mi, Do, Fr, Sa oder So sein.'); return; }
+        if (tage.has(e.tag)) { f(en + 'an ' + e.tag + ' steht schon eine Einheit (eine pro Tag).'); return; }
+        if (!EINHEITSTYPEN.includes(e.typ)) { f(en + '„typ“ muss Locker, Intervall, Lang oder Test sein.'); return; }
+        if (!(Number.isInteger(e.min) && e.min >= 10 && e.min <= 600)) { f(en + '„min“ (Gesamtdauer) muss eine ganze Zahl von 10 bis 600 sein.'); return; }
+        const paar = (v, lo, hi, name) => {
+          if (v === undefined || v === null) return null;
+          if (Array.isArray(v) && v.length === 2 && v.every(istZahl) && v[0] >= lo && v[1] <= hi && v[0] <= v[1]) return v;
+          f(en + '„' + name + '“ muss [von, bis] sein, Zahlen von ' + lo + ' bis ' + hi + ', von höchstens bis.'); return undefined;
+        };
+        const prozent = paar(e.prozent, 30, 200, 'prozent'); const rpe = paar(e.rpe, 1, 10, 'rpe');
+        if (prozent === undefined || rpe === undefined) return;
+        if (prozent && referenz === 'rpe') { f(en + '„prozent“ braucht eine Basis: setze „referenz“ auf ' + (rad ? '"ftp" oder ' : '') + '"cp", oder gib „rpe“ an.'); return; }
+        let intervalle = null;
+        if (e.intervalle !== undefined && e.intervalle !== null) {
+          const iv = e.intervalle;
+          if (iv && Number.isInteger(iv.anzahl) && iv.anzahl >= 1 && iv.anzahl <= 30 && istZahl(iv.arbeitMin) && iv.arbeitMin >= 0.5 && iv.arbeitMin <= 60 && istZahl(iv.pauseMin) && iv.pauseMin >= 0 && iv.pauseMin <= 30) intervalle = { anzahl: iv.anzahl, arbeitMin: iv.arbeitMin, pauseMin: iv.pauseMin };
+          else { f(en + '„intervalle“ braucht anzahl (1–30), arbeitMin (0,5–60) und pauseMin (0–30).'); return; }
+          if (iv.anzahl * (iv.arbeitMin + iv.pauseMin) > e.min) { f(en + 'die Intervalle (' + iv.anzahl + ' × ' + fmt(iv.arbeitMin) + ' + ' + fmt(iv.pauseMin) + ' Min.) dauern länger als die Gesamtdauer von ' + e.min + ' Min.'); return; }
+        }
+        if (e.hinweis !== undefined && e.hinweis !== null && !(typeof e.hinweis === 'string' && e.hinweis.length <= 200)) { f(en + '„hinweis“ muss ein Text bis 200 Zeichen sein.'); return; }
+        tage.add(e.tag);
+        einheiten.push({ tag: e.tag, typ: e.typ, min: e.min, ...(prozent ? { prozent } : {}), ...(rpe ? { rpe } : {}), ...(intervalle ? { intervalle } : {}), ...(e.hinweis ? { hinweis: e.hinweis.trim() } : {}) });
+      });
+      einheiten.sort((a, b) => WOCHENTAGE.indexOf(a.tag) - WOCHENTAGE.indexOf(b.tag));
+      wochen.push({ ...(typeof w.name === 'string' && w.name.trim() ? { name: w.name.trim().slice(0, 40) } : {}), typ, einheiten });
+    });
+    if (fehler.length) return { plan: null, fehler, warnungen };
+    wochen.forEach((w, i) => {
+      const min = w.einheiten.reduce((a, e) => a + e.min, 0);
+      const hart = w.einheiten.filter((e) => e.typ === 'Intervall' || e.typ === 'Test').length;
+      if (hart > 3) warnungen.push('Woche ' + (i + 1) + ' hat ' + hart + ' harte Einheiten (Intervall oder Test). Mehr als 2 bis 3 sind selten sinnvoll.');
+      if (i > 0 && w.typ !== 'deload' && wochen[i - 1].typ !== 'deload') {
+        const vor = wochen[i - 1].einheiten.reduce((a, e) => a + e.min, 0);
+        if (vor > 0 && min > vor * 1.3) warnungen.push('Woche ' + (i + 1) + ': ' + min + ' Min. sind über 30 % mehr als die Vorwoche (' + vor + ' Min.). Das ist eine starke Steigerung.');
+      }
+    });
+    return { plan: { ...(x.ziel ? { ziel: x.ziel.trim() } : {}), referenz, start: x.start, wochen }, fehler: [], warnungen };
+  }
+  /** Wo steht man im Plan? -> { status: 'vor'|'laeuft'|'ende', nr, woche, montag } */
+  function planStand(plan, heute, versatz) {
+    const idx = Math.floor(tageSeit(montag(heute), montag(plan.start)) / 7) + (versatz || 0);
+    if (idx < 0) return { status: 'vor', nr: 0, woche: null, montag: addTage(montag(plan.start), 7 * idx) };
+    if (idx >= plan.wochen.length) return { status: 'ende', nr: idx + 1, woche: null, montag: addTage(montag(plan.start), 7 * idx) };
+    return { status: 'laeuft', nr: idx + 1, woche: plan.wochen[idx], montag: addTage(montag(plan.start), 7 * idx) };
+  }
+  /** Referenzwert für die Umrechnung: { art: 'ftp'|'cp', wert, modus: 'watt'|'tempo' } oder null (kein Testwert oder Basis RPE) */
+  function planReferenz(rows, id, heute, plan) {
+    if (plan.referenz === 'ftp') { const f = ftpAktuell(rows, heute); return f ? { art: 'ftp', wert: f.wert, modus: 'watt' } : null; }
+    if (plan.referenz === 'cp') { const c = kritischeLeistung(rows, id, heute); return c.cp ? { art: 'cp', wert: c.cp, modus: c.modus } : null; }
+    return null;
+  }
+  /** Eine Einheit als Text, Prozentwerte in Watt oder Pace umgerechnet */
+  function planEinheitText(id, e, ref, referenzName) {
+    const name = ref ? (ref.art === 'ftp' ? 'FTP' : 'CP') : (referenzName || '');
+    let ziel = '';
+    if (e.prozent) {
+      const [v, b] = e.prozent; const proz = v + '–' + b + ' %';
+      if (ref && ref.modus === 'watt') ziel = Math.round(ref.wert * v / 100) + '–' + Math.round(ref.wert * b / 100) + ' W (' + proz + ' ' + name + ')';
+      else if (ref) ziel = paceAusMs(ref.wert * b / 100) + '–' + paceAusMs(ref.wert * v / 100) + ' min/km (' + proz + ' kritisches Tempo)';
+      else ziel = proz + ' ' + (referenzName || 'der Basis') + ' (noch kein Testwert, trage einen Test ein)';
+    }
+    if (e.rpe) ziel += (ziel ? ', ' : '') + 'RPE ' + (e.rpe[0] === e.rpe[1] ? e.rpe[0] : e.rpe[0] + '–' + e.rpe[1]);
+    const iv = e.intervalle ? e.intervalle.anzahl + ' × ' + fmt(e.intervalle.arbeitMin) + ' Min.' + (e.intervalle.pauseMin ? ' (Pause ' + fmt(e.intervalle.pauseMin) + ' Min.)' : '') : '';
+    return e.typ + ' · ' + e.min + ' Min. gesamt' + (iv ? ' · ' + iv : '') + (ziel ? ' · ' + ziel : '');
+  }
+
   const tageSeit = (heute, datum) => Math.round((Date.parse(heute + 'T00:00:00Z') - Date.parse(datum + 'T00:00:00Z')) / 86400000);
   /** Vorschlag für die nächste Einheit (Regeln, kein Plan; die App ändert nichts von selbst). -> { typ, titel, text, grund } */
-  function naechsteEinheit(rows, id, heute) {
+  function naechsteEinheit(rows, id, heute, opt) {
+    const einschr = (opt && opt.einschr) || [];
+    const planStd = opt && opt.plan ? planStand(opt.plan, heute) : null;
     const rad = id === 'radfahren';
     const alle = ausdauerEinheiten(rows, id).filter((x) => !x.unplausibel && x.datum <= heute);
     const innerhalb = (x, tage) => tageSeit(heute, x.datum) <= tage;
@@ -918,13 +1087,22 @@
     if (morgenBein) { typ = 'Locker'; grund = 'Morgen ist Beintag: heute nur locker.'; }
     else if (letzteHart && tageSeit(heute, letzteHart.datum) <= 1) { typ = 'Locker'; grund = 'Die letzte harte Einheit war vor ' + (tageSeit(heute, letzteHart.datum) === 0 ? 'ein paar Stunden' : 'einem Tag') + ': heute locker.'; }
     else if (!alle.length) { typ = 'Locker'; grund = 'Noch keine Einheit eingetragen: Starte locker.'; }
-    else if (!alle.some((x) => x.typ === 'Test' && innerhalb(x, 56)) && alle.filter((x) => innerhalb(x, 28)).length >= 4) { typ = 'Test'; grund = 'Dein letzter Test ist über 8 Wochen her (oder es gab noch keinen) und du hast in den letzten 4 Wochen regelmäßig trainiert.'; }
+    else if (!alle.some((x) => x.typ === 'Test' && innerhalb(x, 56)) && alle.filter((x) => innerhalb(x, 28)).length >= 4) { typ = 'Test'; grund = 'Dein letzter Test ist über 8 Wochen her (oder es gab noch keinen) und du hast in den letzten 4 Wochen regelmäßig trainiert.' + (einschr.length ? ' Dein Profil nennt Einschränkungen (' + einschr.join('; ') + '): Max-Tests nur, wenn du schmerzfrei bist.' : ''); }
     else if (!alle.some((x) => x.typ === 'Intervall' && innerhalb(x, 7)) && alle.filter((x) => innerhalb(x, 14)).length >= 2) { typ = 'Intervall'; grund = 'In den letzten 7 Tagen war kein Intervall, dafür mehrere lockere Einheiten.'; }
     else if (!alle.some((x) => x.typ === 'Lang' && innerhalb(x, 10))) { typ = 'Lang'; grund = 'Länger als 10 Tage keine lange Einheit.'; }
     else { typ = 'Locker'; grund = 'Du hast die Woche schon abwechslungsreich trainiert: Der Großteil (ca. 80 %) soll locker sein.'; }
 
     const lang = alle.filter((x) => innerhalb(x, 28)).reduce((a, x) => Math.max(a, x.min), 0);
     const dauerLang = lang ? Math.max(rad ? 45 : 30, Math.round(lang * 1.1 / 5) * 5) : (rad ? 60 : 40);
+    if (planStd && planStd.status === 'laeuft' && !alle.some((x) => x.datum === heute)) {   // Ein Plan hat Vorrang vor den Regeln
+      const e = planStd.woche.einheiten.find((x) => x.tag === WOCHENTAGE[wochentag(heute)]);
+      if (e) {
+        const ref = planReferenz(rows, id, heute, opt.plan);
+        const hart = e.typ === 'Intervall' || e.typ === 'Test';
+        return { typ: e.typ, titel: e.typ, plan: true, text: planEinheitText(id, e, ref, opt.plan.referenz === 'ftp' ? 'FTP' : opt.plan.referenz === 'cp' ? 'CP' : '') + (e.hinweis ? '. ' + e.hinweis : '') + (hart && einschr.length ? ' Dein Profil nennt Einschränkungen (' + einschr.join('; ') + '): bei Schmerz sofort abbrechen.' : ''),
+          grund: 'Heute laut deinem Plan (Woche ' + planStd.nr + ' von ' + opt.plan.wochen.length + (planStd.woche.typ !== 'aufbau' ? ', ' + planStd.woche.typ : '') + ').' + (hart && morgenBein ? ' Achtung: Morgen ist Beintag, verschiebe die harte Einheit, wenn die Beine schwer sind.' : '') };
+      }
+    }
     let titel; let text;
     if (typ === 'Locker') {
       titel = 'Locker';
@@ -932,7 +1110,7 @@
     } else if (typ === 'Intervall') {
       titel = 'Intervall';
       text = rad ? '10 Min. einrollen, 4 × 8 Min. ' + (zone('Z4') ? 'bei ' + zone('Z4') + ' (Z4)' : 'zügig (RPE 7)') + ', je 4 Min. locker, 10 Min. ausrollen.'
-        : '10 Min. einlaufen, 5 × 3 Min. ' + (zone('Intervall') ? 'bei ' + zone('Intervall') : 'zügig (RPE 8)') + ', je 2 Min. Trab, 10 Min. auslaufen. Knie: bei Schmerz sofort abbrechen.';
+        : '10 Min. einlaufen, 5 × 3 Min. ' + (zone('Intervall') ? 'bei ' + zone('Intervall') : 'zügig (RPE 8)') + ', je 2 Min. Trab, 10 Min. auslaufen. Bei Schmerz abbrechen.';
     } else if (typ === 'Lang') {
       titel = 'Lang';
       text = 'Etwa ' + dauerLang + ' Min. locker' + (zone(rad ? 'Z2' : 'Locker') ? ' (' + zone(rad ? 'Z2' : 'Locker') + ')' : '') + ', höchstens 10 % länger als deine längste Einheit der letzten 4 Wochen.';
@@ -1267,7 +1445,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, notizLesen, notizBauen, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,

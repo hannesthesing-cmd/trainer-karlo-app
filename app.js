@@ -29,7 +29,7 @@
 
   // ---------- Speicher ----------
   let speicherOk = true; let speicherGrund = ''; let ladeHinweis = '';
-  const leererStand = () => ({ haptik: true, rows: [], zurueckgestellt: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, eingerichtet: false });
+  const leererStand = () => ({ haptik: true, rows: [], zurueckgestellt: [], profil: {}, sicherung: null, plan: null, einstellungen: null, spielplan: {}, einschraenkungen: [], ausdauerplan: {}, eingerichtet: false });
   /** Kopie von unlesbarem Speicherinhalt, damit der erste Speichervorgang ihn nicht überschreibt */
   function defektSichern(roh) {
     try { localStorage.setItem(KEY + '-defekt', roh); } catch (e) { /* egal */ }
@@ -49,11 +49,18 @@
       try { localStorage.setItem(KEY + '-plan-defekt', JSON.stringify(s.plan)); } catch (e) { /* egal */ }
       ladeHinweis = (ladeHinweis ? ladeHinweis + ' ' : '') + 'Dein gespeicherter Trainingsplan ist ungültig (' + p.fehler[0] + ') und wurde nicht geladen. Eine Kopie bleibt im Browser erhalten. Importiere den Plan neu im Reiter Verlauf.';
     }
+    const einschr = Array.isArray(s.einschraenkungen) ? s.einschraenkungen.filter((x) => typeof x === 'string' && x.trim()).slice(0, 6).map((x) => x.slice(0, 160)) : [];
+    const ap = {};
+    if (s.ausdauerplan && typeof s.ausdauerplan === 'object') Object.keys(s.ausdauerplan).forEach((id) => {
+      if (!L.SPORTARTEN[id] || L.SPORTARTEN[id].typ !== 'ausdauer') return;
+      const r = L.ausdauerPlanPruefen(id, s.ausdauerplan[id]);
+      if (r.plan) ap[id] = r.plan; else ladeHinweis = (ladeHinweis ? ladeHinweis + ' ' : '') + 'Dein gespeicherter Plan für ' + L.SPORTARTEN[id].name + ' ist ungültig (' + r.fehler[0] + ') und wurde nicht geladen. Importiere ihn neu.';
+    });
     // Wer schon Daten gespeichert hat, sieht den Einrichtungsbildschirm nicht noch einmal
     const alt = s.eingerichtet === true || t.gut.length > 0 || zurueck.length > 0 || !!s.einstellungen || !!s.plan;
     return { haptik: s.haptik !== false, rows: t.gut, zurueckgestellt: zurueck, profil: s.profil && typeof s.profil === 'object' ? s.profil : {}, sicherung: s.sicherung || null,
       plan: Array.isArray(s.plan) ? (s.plan.length ? (p && p.plan ? p.plan : null) : []) : null,
-      einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, eingerichtet: alt };
+      einstellungen: s.einstellungen || null, spielplan: s.spielplan && typeof s.spielplan === 'object' ? s.spielplan : {}, einschraenkungen: einschr, ausdauerplan: ap, eingerichtet: alt };
   }
   /** Warnung ganz oben im aktuellen Reiter: Speichern gescheitert oder Hinweis vom Laden */
   function speicherBanner() {
@@ -97,7 +104,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null };
+  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {} };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -453,7 +460,7 @@
     const watt = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ø Watt (nur mit Leistungsmesser)' });
     const testHinweis = el('div', { class: 'leise', hidden: true }, id === 'radfahren'
       ? 'Test: 20 Minuten so gleichmäßig hart wie möglich fahren, dann Dauer 20 und die Durchschnitts-Watt eintragen. Daraus rechnet die App deine FTP (95 %). Nicht vor dem Beintag.'
-      : 'Test: maximaler Lauf über 3 bis 30 Minuten, am besten drei Tests über z. B. 3, 7 und 12 Minuten an verschiedenen Tagen. Daraus rechnet die App deine Critical Power (mit Watt) oder dein kritisches Tempo. Nicht vor dem Beintag, bei Knieschmerz abbrechen.');
+      : 'Test: maximaler Lauf über 3 bis 30 Minuten, am besten drei Tests über z. B. 3, 7 und 12 Minuten an verschiedenen Tagen. Daraus rechnet die App deine Critical Power (mit Watt) oder dein kritisches Tempo. Nicht vor dem Beintag, bei Schmerz abbrechen.');
     typWahl.addEventListener('change', () => { testHinweis.hidden = typWahl.value !== 'Test'; });
     const notiz = el('textarea', { rows: 2, placeholder: 'Notiz (z. B. Strecke, Wetter, Knie ok)' });
     const vorschau = el('div', { class: 'leise' }, 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.');
@@ -487,7 +494,8 @@
       S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value) });
       speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
     });
-    wurzel.append(vorschlagKarte(id), leistungKarte(id));
+    if (S.einschraenkungen.length) wurzel.append(el('div', { class: 'leise' }, 'Dein Profil: ' + S.einschraenkungen.join('; ') + '. Die App berücksichtigt das in den Hinweisen, ersetzt aber keinen Arzt oder Physio.'));
+    wurzel.append(planKarte(id), vorschlagKarte(id), leistungKarte(id));
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const mo = L.montag(heute); const vor = L.addTage(mo, -7);
@@ -517,9 +525,61 @@
 
   // Vorschlag, Leistung (FTP / Critical Power) und Auswertung für Laufen und Radfahren
   function vorschlagKarte(id) {
-    const v = L.naechsteEinheit(S.rows, id, heute);
-    return el('div', { class: 'karte' }, el('h2', {}, 'Vorschlag für die nächste Einheit: ' + v.titel),
-      el('div', {}, v.text), el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + ' Das ist ein Vorschlag, du entscheidest.'));
+    const v = L.naechsteEinheit(S.rows, id, heute, { einschr: S.einschraenkungen, plan: S.ausdauerplan[id] || null });
+    return el('div', { class: 'karte' }, el('h2', {}, v.plan ? 'Heute laut Plan: ' + v.titel : 'Vorschlag für die nächste Einheit: ' + v.titel),
+      el('div', {}, v.text), el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + (v.plan ? '' : ' Das ist ein Vorschlag, du entscheidest.')));
+  }
+  function referenzText(id) {
+    if (id === 'radfahren') { const f = L.ftpAktuell(S.rows, heute); return f ? 'FTP ' + fmt(f.wert) + ' W (Test vom ' + datumMitJahr(f.datum) + ')' : ''; }
+    const c = L.kritischeLeistung(S.rows, id, heute);
+    return c.cp ? (c.modus === 'watt' ? 'Critical Power ' + fmt(c.cp) + ' W' : 'kritisches Tempo ' + fmt(Math.round(c.cp * 3.6 * 10) / 10) + ' km/h') : '';
+  }
+  // Ausdauer-Plan: kommt aus einem Chat (Prompt kopieren, Antwort einfügen); die App prüft, rechnet Prozent in Watt/Pace um und zeigt die Woche
+  function planKarte(id) {
+    const sp = L.SPORTARTEN[id]; const plan = S.ausdauerplan[id];
+    const imp = profilImport();
+    const einfuegen = () => [
+      el('div', { class: 'leise' }, 'Der Plan entsteht im Chat, weil dort nachgefragt werden kann (Ziel, Testwerte, Zeit, Beschwerden). Prompt kopieren, im Chat beantworten, die JSON-Antwort hier einfügen.'),
+      el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptAusdauer(id, { einschr: S.einschraenkungen, referenz: referenzText(id) }), 'Prompt kopiert. Jetzt in einen Chat einfügen und die Fragen beantworten.') }, 'Prompt für den ' + sp.name + '-Plan kopieren'),
+      el('label', {}, 'Plan einfügen'), imp.feld, imp.knoepfe, imp.aus];
+    if (!plan) return el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'), einfuegen());
+    if (ui.planNeu[id]) return el('div', { class: 'karte' }, el('h2', {}, 'Neuer Trainingsplan'), einfuegen(),
+      el('button', { class: 'text', onclick: () => { ui.planNeu[id] = false; ui.planPruefung = null; render(); } }, 'Abbrechen'));
+    const jetzt = L.planStand(plan, heute);
+    const N = plan.wochen.length;
+    const basis = jetzt.status === 'laeuft' ? jetzt.nr - 1 : (jetzt.status === 'vor' ? 0 : N - 1);
+    const idxZeig = Math.max(0, Math.min(N - 1, basis + (ui.planVersatz[id] || 0)));
+    const versatz = idxZeig - basis;
+    const std = L.planStand(plan, L.addTage(L.montag(plan.start), 7 * idxZeig));
+    const ref = L.planReferenz(S.rows, id, heute, plan);
+    const refName = plan.referenz === 'ftp' ? 'FTP' : plan.referenz === 'cp' ? 'CP' : '';
+    const k = el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
+      el('div', { class: 'leise' }, (plan.ziel ? 'Ziel: ' + plan.ziel + ' · ' : '') + 'Basis: ' + ({ ftp: 'FTP', cp: 'Critical Power', rpe: 'Anstrengung (RPE)' })[plan.referenz] + ' · ' + plan.wochen.length + ' Wochen ab ' + datumMitJahr(plan.start)));
+    if (jetzt.status === 'vor') k.append(el('div', { class: 'banner blau' }, 'Der Plan beginnt am ' + datumMitJahr(L.montag(plan.start)) + '.'));
+    if (jetzt.status === 'ende') k.append(el('div', { class: 'banner blau' }, 'Der Plan ist zu Ende. Erstelle unten einen neuen, am besten nach einem frischen Test.'));
+    if (plan.referenz !== 'rpe' && !ref) k.append(el('div', { class: 'banner gelb' }, 'Der Plan rechnet in Prozent von ' + (plan.referenz === 'ftp' ? 'FTP' : 'Critical Power') + ', aber es gibt noch keinen Testwert. Trage eine Einheit mit Typ „Test“ ein (siehe Karte „Leistung“), dann zeigt die App Watt' + (id === 'laufen' ? ' oder Pace' : '') + '.'));
+    if (std.woche) {
+      k.append(el('div', { class: 'zeile spreizen' },
+        el('button', { class: 'knopf leise', disabled: idxZeig <= 0, 'aria-label': 'Vorherige Woche', onclick: () => { ui.planVersatz[id] = versatz - 1; render(); } }, '‹'),
+        el('b', {}, (std.woche.name || 'Woche ' + std.nr) + ' (' + std.nr + '/' + plan.wochen.length + ')' + (std.woche.typ === 'aufbau' ? '' : ' · ' + std.woche.typ) + ' · ab ' + datumKurz(std.montag)),
+        el('button', { class: 'knopf leise', disabled: idxZeig >= N - 1, 'aria-label': 'Nächste Woche', onclick: () => { ui.planVersatz[id] = versatz + 1; render(); } }, '›')));
+      if (!std.woche.einheiten.length) k.append(el('div', { class: 'leise' }, 'Keine Einheiten in dieser Woche (Pause).'));
+      std.woche.einheiten.forEach((e) => {
+        const d = L.addTage(std.montag, L.WOCHENTAGE.indexOf(e.tag));
+        const gemacht = S.rows.some((r) => r.uebung === sp.uebung && r.datum === d);
+        k.append(el('div', { style: 'margin:8px 0' + (d === heute ? ';font-weight:600' : '') },
+          el('div', {}, (gemacht ? '✓ ' : '') + e.tag + ' ' + datumKurz(d) + (d === heute ? ' (heute)' : '') + ' · ' + L.planEinheitText(id, e, ref, refName)),
+          e.hinweis ? el('div', { class: 'leise' }, e.hinweis) : null));
+      });
+    }
+    let scharf = false;
+    const weg = el('button', { class: 'knopf rot voll', style: 'margin-top:8px' }, 'Plan entfernen');
+    weg.addEventListener('click', () => {
+      if (!scharf) { scharf = true; weg.textContent = 'Wirklich entfernen? Nochmal tippen (Einträge bleiben)'; setTimeout(() => { scharf = false; weg.textContent = 'Plan entfernen'; }, 5000); return; }
+      delete S.ausdauerplan[id]; speichern(); haptik('doppelt'); ui.planVersatz[id] = 0; render();
+    });
+    k.append(el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.planNeu[id] = true; render(); } }, 'Neuen Plan erstellen'), weg);
+    return k;
   }
   function leistungKarte(id) {
     const rad = id === 'radfahren';
@@ -626,6 +686,8 @@
     if (profil.plan) { S.plan = profil.plan; UEB = profil.plan; }
     if (profil.spielplan) S.spielplan = { ...S.spielplan, ...profil.spielplan };
     if (profil.ernaehrung) S.profil = { ...S.profil, ...profil.ernaehrung };
+    if (profil.einschraenkungen) S.einschraenkungen = profil.einschraenkungen;
+    if (profil.ausdauerplan) { S.ausdauerplan = { ...S.ausdauerplan, ...profil.ausdauerplan }; ui.planNeu = {}; ui.planVersatz = {}; }
     (profil.koerperwerte || []).forEach((k) => {
       S.rows = S.rows.filter((r) => !(r.uebung === k.art && r.datum === k.datum))
         .concat({ datum: k.datum, uebung: k.art, satz: 1, gewicht: k.wert, reps: null, rpe: null, notiz: k.notiz || '' });
@@ -690,7 +752,7 @@
       el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptStart(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen.') }, 'Prompt: alles neu einrichten (kopieren)'),
       el('button', { class: 'knopf leise voll', onclick: () => imp.kopieren(L.planPromptNeu(), 'Prompt kopiert. Jetzt in einen Chat einfügen, die Fragen beantworten und die JSON-Antwort unten einfügen. Das Ergebnis ist nur ein Trainingsplan.') }, 'Prompt: nur neuen Trainingsplan (kopieren)'),
       el('button', { class: 'knopf leise voll', onclick: () => imp.kopieren(L.planVorlage(UEB), 'Vorlage kopiert. Jetzt im Chat einfügen und den Änderungswunsch eintragen.') }, 'Prompt: meinen Plan ändern (kopieren)'),
-      el('button', { class: 'knopf leise voll', onclick: () => herunterladen('profil-' + heute + '.json', L.profilAlsText({ einstellungen: L.einstellungen(), plan: UEB, spielplan: S.spielplan, ernaehrung: S.profil, rows: S.rows })) }, 'Profil exportieren (JSON)'),
+      el('button', { class: 'knopf leise voll', onclick: () => herunterladen('profil-' + heute + '.json', L.profilAlsText({ einstellungen: L.einstellungen(), plan: UEB, spielplan: S.spielplan, ernaehrung: S.profil, einschraenkungen: S.einschraenkungen, ausdauerplan: S.ausdauerplan, rows: S.rows })) }, 'Profil exportieren (JSON)'),
       el('label', {}, 'Profil oder Plan einfügen'), imp.feld, imp.knoepfe, imp.aus,
       el('button', { class: 'text', onclick: () => { ui.planOffen = false; ui.planPruefung = null; render(); } }, 'Schließen'),
       eigen ? el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Trainingsplan wirklich entfernen? Deine Trainingseinträge bleiben erhalten.')) { S.plan = []; UEB = []; ui.alt = {}; ui.offen = {}; speichern(); ui.meldung = 'Plan entfernt.'; render(); } } }, 'Plan entfernen') : null);
@@ -1163,6 +1225,12 @@
       schalter('Vibration beim Speichern und Entfernen', S.haptik !== false, (v) => { S.haptik = v; speichern(); haptik('ok'); }),
       el('div', { class: 'leise' }, 'Das Aufleuchten und Eindrücken beim Antippen bleibt immer an.')));
 
+    const einschrFeld = el('textarea', { rows: 3, placeholder: 'z. B. Knie: Landungen vorsichtig steigern', value: S.einschraenkungen.join('\n') });
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einschränkungen'),
+      el('div', { class: 'leise' }, 'Optional, eine pro Zeile (höchstens 6). Die App nennt sie in Hinweisen zu harten Ausdauer-Einheiten und gibt sie an den Chat weiter, wenn du einen Plan erstellen lässt. Sie ersetzen keinen Arzt oder Physio.'),
+      einschrFeld, el('button', { class: 'knopf leise voll', onclick: () => {
+        S.einschraenkungen = einschrFeld.value.split('\n').map((t) => t.trim().slice(0, 160)).filter(Boolean).slice(0, 6); speichern(); ui.meldung = 'Einschränkungen gespeichert.'; render();
+      } }, 'Speichern')));
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Profil'),
       el('div', { class: 'leise' }, 'Alles auf einmal einrichten (oder sichern): Prompt kopieren, im Chat beantworten, JSON einfügen. Du findest das im Reiter Verlauf unter „Plan oder Profil ändern“.'),
       el('button', { class: 'knopf leise voll', onclick: () => { ui.tab = 'verlauf'; ui.planOffen = true; render(); window.scrollTo(0, 0); } }, 'Profil importieren oder exportieren')));
