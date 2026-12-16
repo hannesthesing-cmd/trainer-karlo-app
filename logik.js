@@ -948,7 +948,7 @@
   /** Eine harte Einheit: ab 60 Minuten oder RPE ab 8 */
   const istHart = (x) => x.min >= 60 || x.typ === 'Intervall' || x.typ === 'Test' || (x.rpe !== null && x.rpe !== undefined && x.rpe >= 8);
 
-  /** Hinweis für den Beintag: gab oder gibt es am Vortag eine Ausdauer-Einheit? beinDatum = Datum des Beintags. -> Text | null */
+  /** Hinweis für den Beintag: gab oder gibt es am Vortag eine Ausdauer-Einheit, ein Spiel oder ein hartes Mannschaftstraining? beinDatum = Datum des Beintags. -> Text | null */
   function ausdauerVorBeintag(rows, beinDatum) {
     if (!E.beinTag || wochentag(beinDatum) !== WOCHENTAGE.indexOf(E.beinTag)) return null;
     const vortag = addTage(beinDatum, -1);
@@ -956,6 +956,15 @@
     for (const id of ids) {
       const hart = ausdauerEinheiten(rows, id).filter((x) => x.datum === vortag && istHart(x));
       if (hart.length) return 'Am Vortag war ' + SPORTARTEN[id].name + ' hart (' + hart[0].min + ' Min.' + (hart[0].rpe ? ', RPE ' + fmt(hart[0].rpe) : '') + '). Heute Beintag: nicht steigern, Technik zuerst, bei schweren Beinen Last ca. 10 % senken.';
+    }
+    const mannschaft = SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'mannschaft' && E.module[id]);
+    for (const id of mannschaft) {   // Eingetragene Spiele und harte Trainings (RPE ab 8) am Vortag; nur Geplantes löst nichts aus
+      const sp = SPORTARTEN[id];
+      const harteRows = rows.filter((r) => r.datum === vortag && (r.uebung === sp.arten.Spiel || (r.uebung === sp.arten.Training && r.rpe !== null && r.rpe !== undefined && r.rpe !== '' && r.rpe >= 8)));
+      if (harteRows.length) {
+        const r = harteRows[0];
+        return 'Am Vortag war ' + (r.uebung === sp.arten.Spiel ? 'ein ' + sp.name + '-Spiel' : sp.name + '-Training') + ' hart (' + (r.reps ? r.reps + ' Min.' : 'Dauer nicht eingetragen') + (r.rpe ? ', RPE ' + fmt(r.rpe) : '') + '). Heute Beintag: nicht steigern, Technik zuerst, bei schweren Beinen Last ca. 10 % senken.';
+      }
     }
     const geplant = ids.filter((id) => tagIndex(E[SPORTARTEN[id].tage]).includes(wochentag(vortag)));
     if (geplant.length) return 'Am Vortag ist ' + geplant.map((id) => SPORTARTEN[id].name).join(' und ') + ' geplant. Halte es locker (RPE bis 6), damit die Beine für den Beintag frisch sind.';
