@@ -350,7 +350,8 @@
     return 'Ich trainiere mit einer Trainings-App. Unten steht mein Trainingsplan als JSON.\n' +
       'Ändere ihn so: [HIER DEINE ÄNDERUNG EINTRAGEN]\n\n' +
       'Regeln:\n' +
-      '- Antworte nur mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n' +
+      '- Schreibe zuerst kurz auf, was du ändern würdest (welche Übung wird gestrichen, ergänzt oder angepasst), und frage mich, ob das so passt. Noch kein JSON.\n' +
+      '- Erst nach meinem „passt“ antwortest du nur mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n' +
       '- Jede Übung hat genau diese Felder: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt).\n' +
       '- tag ist der Trainingstag: einer von ' + E.kraftTage.join(', ') + ' (meine Krafttage). saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min darf nicht größer als wdh_max sein.\n' +
       '- schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null, wenn ich das Gewicht selbst entscheide (Körpergewicht, Sprünge).\n' +
@@ -375,7 +376,8 @@
       '- Welche Geräte habe ich (Fitnessstudio, Kurzhanteln, nur Körpergewicht, …)?\n' +
       '- Habe ich Verletzungen oder Beschwerden, die du berücksichtigen musst? Stelle keine Diagnosen, lass belastende Übungen weg und empfiehl bei Schmerzen Arzt oder Physio.\n' +
       '- Gibt es Schwerpunkte oder Übungen, die ich unbedingt will oder nicht mag?\n\n' +
-      'SCHRITT 2: Antworte dann NUR mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach.\n\n' +
+      'SCHRITT 2: Schreibe mir den Plan zuerst als normalen Text auf (noch KEIN JSON): pro Trainingstag eine kurze Liste mit Übung, Sätze × Wiederholungen und Steigerung in kg, eine Zeile pro Übung. Frage mich: „Was möchtest du anders haben? Mehr oder weniger Übungen, eine Übung streichen oder tauschen, andere Sätze oder Wiederholungen?“ Setze meine Wünsche um, zeige den geänderten Plan erneut und frage wieder, bis ich ausdrücklich „passt“ sage.\n\n' +
+      'SCHRITT 3: Erst nach meinem „passt“ antwortest du NUR mit dem vollständigen JSON (von [ bis ]), ohne Erklärung davor oder danach. Es enthält genau den besprochenen Plan.\n\n' +
       'Regeln für das JSON:\n' +
       '- Eine Liste, jede Übung hat genau diese Felder: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt).\n' +
       '- tag ist der Trainingstag: Mo, Di, Mi, Do, Fr, Sa oder So. Die Tage, die ich dir nenne.\n' +
@@ -687,7 +689,8 @@
       '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
       'ERNÄHRUNGSTIPPS: Frage mich dafür NICHTS zu meinem Alltag, meinen Essenszeiten oder meinem Beruf. Schreibe die Tipps nur aus meinen Sportarten, Trainingstagen und meinem Ziel, ohne Uhrzeiten und ohne Annahmen über mein Leben.\n\n' +
       '4. ABSTIMMUNG UND ZUSAMMENFASSUNG: Stimme Krafttraining, Mannschaftssport, Laufen und Radfahren aufeinander ab und zeige mir den Wochenüberblick Tag für Tag, bevor du das JSON schreibst. Regeln: Eine harte Ausdauer-Einheit (Intervall oder Test) nicht am selben Tag wie ein schweres Krafttraining oder ein Spiel, und nicht am Tag vor dem schweren Beintag oder vor einem Spiel. Pro Tag nur eine Ausdauer-Einheit, und es braucht Ruhetage. Deload-Wochen von Kraft und Ausdauer auf dieselbe Woche legen (alle 3 bis 4 Wochen). Harte Einheiten nicht in der Spielwoche häufen. Frage mich, ob die Verteilung passt, und korrigiere sie, bevor du das JSON ausgibst.\n\n' +
-      'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
+      '5. PLAN VORLESEN UND GEMEINSAM ÜBERARBEITEN (Krafttraining, nur wenn ich es gewählt habe; schreibe noch KEIN JSON): Schreibe mir meinen Trainingsplan als normalen Text auf, pro Trainingstag eine kurze Liste: Übung, Sätze × Wiederholungen, Steigerung in kg (oder „Körpergewicht“). Eine Zeile pro Übung, ohne Erklärtexte. Frage mich dann: „Was möchtest du anders haben? Mehr oder weniger Übungen, eine Übung streichen oder tauschen, andere Sätze oder Wiederholungen, andere Tage?“ Setze meine Wünsche um, zeige mir den geänderten Plan erneut und frage wieder, bis ich ausdrücklich „passt“ (oder Ähnliches) sage. Übungen, die ich nicht will, lässt du weg, auch wenn sie sinnvoll wären; weise nur kurz darauf hin, wenn das Knie oder eine andere Beschwerde betroffen ist.\n\n' +
+      'ZUM SCHLUSS: Erst nach meinem „passt“ antwortest du NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach. Das JSON enthält genau den Plan, den wir besprochen haben, nichts Neues und nichts Weggelassenes.\n\n' +
       'REGELN FÜR DAS JSON:\n' +
       '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional), einschraenkungen (optional: Liste mit höchstens 6 kurzen Texten, z. B. ["Knie: Landungen vorsichtig steigern"], nur wenn ich Beschwerden genannt habe), ausdauerplan (optional, nur wenn ich einen ausführlichen Lauf- oder Radplan wollte).\n' +
       '- einstellungen.module: true/false für kraft, volleyball, fussball, reiten, laufen, radfahren.\n' +

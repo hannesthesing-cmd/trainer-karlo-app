@@ -1051,7 +1051,7 @@
     return el('div', {}, el('h1', {}, 'Willkommen'),
       el('div', { class: 'leise' }, 'Die App startet leer und richtet sich nach dir. So geht es in drei Schritten:'),
       el('div', { class: 'karte' }, el('h2', {}, '1. Prompt kopieren'),
-        el('div', { class: 'leise' }, 'In einen Chat mit Claude (oder einem anderen KI-Chat) einfügen. Der Chat fragt dich nach deinen Sportarten, Trainingstagen, Zielen und optional deiner Ernährung.'),
+        el('div', { class: 'leise' }, 'In einen Chat mit Claude (oder einem anderen KI-Chat) einfügen. Der Chat fragt dich nach deinen Sportarten, Trainingstagen, Zielen und optional deiner Ernährung, liest dir deinen Plan vor und ändert ihn mit dir, bis er passt.'),
         el('button', { class: 'knopf voll', onclick: () => imp.kopieren(L.planPromptStart(), 'Prompt kopiert. Jetzt im Chat einfügen und die Fragen beantworten.') }, 'Prompt für die Einrichtung kopieren')),
       el('div', { class: 'karte' }, el('h2', {}, '2. Antwort einfügen'),
         el('div', { class: 'leise' }, 'Am Ende gibt dir der Chat eine Profil-Datei als JSON. Füge sie hier ein und tippe auf „Prüfen“.'),
