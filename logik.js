@@ -533,7 +533,58 @@
         profil.einstellungen = einstellungenBereinigen(neu);
       }
     }
+    if (!fehler.length && profil.ausdauerplan && Object.keys(profil.ausdauerplan).length) {
+      planAbstimmung(profil.einstellungen || einstellungen(), profil.ausdauerplan, profil.spielplan || {}).forEach((x) => vorschau.push('Hinweis: ' + x));
+    }
     return fehler.length ? { profil: null, fehler, vorschau: [] } : { profil, fehler: [], vorschau };
+  }
+
+  /** Prüft, ob Ausdauerpläne zu Kraft, Beintag, Mannschaftstagen, Spielen und untereinander passen. Nur Hinweise, nie Fehler.
+      eff = Einstellungen, plaene = { laufen, radfahren }, spielplan = { volleyball: [{ datum }] } -> [Text] */
+  function planAbstimmung(eff, plaene, spielplan) {
+    const hinweise = [];
+    const ids = Object.keys(plaene || {}).filter((id) => SPORTARTEN[id] && SPORTARTEN[id].typ === 'ausdauer');
+    const kurz = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.';
+    const gruppe = (titel, liste, rat) => {
+      if (!liste.length) return;
+      const zeig = liste.slice(0, 3).join(', ') + (liste.length > 3 ? ' und ' + (liste.length - 3) + ' weitere' : '');
+      hinweise.push('Abstimmung: ' + titel + ': ' + zeig + (zeig.endsWith('.') ? ' ' : '. ') + rat);
+    };
+    const beinIdx = eff.beinTag ? WOCHENTAGE.indexOf(eff.beinTag) : -1;
+    const spielTage = new Set(Object.values(spielplan || {}).flatMap((l) => (Array.isArray(l) ? l.map((x) => x.datum) : [])));
+    const mannschaftTage = ['volleyball', 'fussball'].filter((m) => eff.module[m]).flatMap((m) => eff[SPORTARTEN[m].tage] || []);
+    const amKrafttag = []; const vorBein = []; const mitMannschaft = []; const vorSpiel = []; const proTag = {};
+    ids.forEach((id) => plaene[id].wochen.forEach((w, wi) => {
+      const mo = addTage(montag(plaene[id].start), 7 * wi);
+      w.einheiten.forEach((e) => {
+        const d = addTage(mo, WOCHENTAGE.indexOf(e.tag));
+        (proTag[d] = proTag[d] || []).push(id);
+        if (e.typ !== 'Intervall' && e.typ !== 'Test') return;
+        const text = SPORTARTEN[id].name + ' ' + kurz(d);
+        if (eff.module.kraft && eff.kraftTage.includes(e.tag)) amKrafttag.push(text);
+        if (eff.module.kraft && beinIdx >= 0 && (WOCHENTAGE.indexOf(e.tag) + 1) % 7 === beinIdx) vorBein.push(text);
+        if (mannschaftTage.includes(e.tag) || spielTage.has(d)) mitMannschaft.push(text);
+        if (spielTage.has(addTage(d, 1))) vorSpiel.push(text);
+      });
+    }));
+    gruppe('Harte Einheit am Krafttag', amKrafttag, 'Besser auf einen Tag ohne Krafttraining legen.');
+    gruppe('Harte Einheit am Vortag des schweren Beintags (' + eff.beinTag + ')', vorBein, 'Die Beine sollen für den Beintag frisch sein.');
+    gruppe('Harte Einheit an einem Tag mit Mannschaftstraining oder Spiel', mitMannschaft, 'Besser trennen.');
+    gruppe('Harte Einheit am Vortag eines Spiels', vorSpiel, 'Locker bleiben, damit du fürs Spiel frisch bist.');
+    gruppe('Mehrere Ausdauer-Einheiten am selben Tag', Object.keys(proTag).filter((d) => proTag[d].length > 1).sort().map((d) => kurz(d) + ' (' + proTag[d].map((i) => SPORTARTEN[i].name).join(' und ') + ')'), 'Pro Tag nur eine, dazu braucht es Ruhetage.');
+    if (eff.module.kraft) {   // Deload-Wochen von Kraft und Ausdauer auf dieselbe Woche legen
+      const alt = E; E = eff;
+      try {
+        const abw = [];
+        ids.forEach((id) => plaene[id].wochen.forEach((w, wi) => {
+          const mo = addTage(montag(plaene[id].start), 7 * wi);
+          const kraftDeload = wochentyp(mo) === 'deload';
+          if ((w.typ === 'deload') !== kraftDeload) abw.push(SPORTARTEN[id].name + ' ' + kurz(mo) + (w.typ === 'deload' ? ' (nur Ausdauer entlastet)' : ' (nur Kraft entlastet)'));
+        }));
+        gruppe('Deload-Wochen fallen nicht zusammen', abw, 'Besser Kraft und Ausdauer in derselben Woche entlasten.');
+      } finally { E = alt; }
+    }
+    return hinweise;
   }
 
   /** Aktueller Stand als Profil-Datei (JSON-Text). rows = Log, damit die Körperwerte mitkommen. */
@@ -1253,6 +1304,19 @@
           grund: 'Heute laut deinem Plan (Woche ' + planStd.nr + ' von ' + opt.plan.wochen.length + (planStd.woche.typ !== 'aufbau' ? ', ' + planStd.woche.typ : '') + ').' + (hart && morgenBein ? ' Achtung: Morgen ist Beintag, verschiebe die harte Einheit, wenn die Beine schwer sind.' : '') };
       }
     }
+    if (planStd && planStd.status === 'laeuft' && !alle.some((x) => x.datum === heute)) {   // Plan läuft, aber heute steht nichts drin: Ruhetag zeigen, nicht den Regel-Vorschlag
+      const sp = SPORTARTEN[id];
+      let naechste = null;
+      for (let k = 1; k <= 14 && !naechste; k++) {
+        const d = addTage(heute, k); const st = planStand(opt.plan, d);
+        const e = st.status === 'laeuft' ? st.woche.einheiten.find((x) => x.tag === WOCHENTAGE[wochentag(d)]) : null;
+        if (e) naechste = { d, e };
+      }
+      const ref = naechste ? planReferenz(rows, id, heute, opt.plan) : null;
+      return { typ: 'Ruhe', titel: 'Kein ' + sp.name, ruhe: true, plan: true, einheit: null, kern: 'Ruhetag',
+        text: naechste ? 'Nächste Einheit: ' + WOCHENTAGE[wochentag(naechste.d)] + ' ' + naechste.d.slice(8, 10) + '.' + naechste.d.slice(5, 7) + '. · ' + planEinheitText(id, naechste.e, ref, opt.plan.referenz === 'ftp' ? 'FTP' : opt.plan.referenz === 'cp' ? 'CP' : '') : 'In den nächsten 14 Tagen steht keine Einheit im Plan.',
+        grund: 'Laut deinem Plan (Woche ' + planStd.nr + ' von ' + opt.plan.wochen.length + ') ist heute keine Einheit. Erholung gehört zum Training.' };
+    }
     let titel; let text; let kern;
     if (typ === 'Locker') {
       titel = 'Locker';
@@ -1621,7 +1685,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,

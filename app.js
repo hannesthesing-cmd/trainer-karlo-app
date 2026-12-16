@@ -114,7 +114,7 @@
   const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
-  const ui = { tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {} };
+  const ui = { planModus: false, uebEdit: null, tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {} };
 
   // ---------- Kleine Helfer ----------
   function el(tag, attrs, ...kinder) {
@@ -344,6 +344,102 @@
     f.classList.toggle('komplett', fertig === heutige.length);
   }
 
+  // ---------- Plan in der App bearbeiten (Übungen ändern, hinzufügen, löschen, verschieben) ----------
+  /** Übernimmt eine neue Übungsliste (geprüft wie beim Import). -> Fehlertext oder null */
+  function planUebernehmen(liste) {
+    if (!liste.length) { S.plan = []; UEB = []; speichern(); return null; }
+    const r = L.planPruefen(liste);
+    if (r.fehler.length) return r.fehler.join(' ');
+    S.plan = r.plan; UEB = r.plan; speichern();
+    return null;
+  }
+  const uebungArt = (u) => (u && u.schritt_kg === null ? 'koerper' : u && u.unterstuetzt ? 'hilfe' : 'gewicht');
+  const uebungKurz = (u) => u.saetze + ' × ' + (u.wdh_min === u.wdh_max ? u.wdh_min : u.wdh_min + '–' + u.wdh_max) + (u.schritt_kg === null ? ' · Körpergewicht' : u.unterstuetzt ? ' · Hilfsmaschine' : ' · +' + fmt(u.schritt_kg) + ' kg');
+
+  /** Formular für eine bestehende Übung (alt) oder eine neue (alt = null, tag vorbelegt) */
+  function uebungFormular(alt, tag) {
+    const hatEintraege = !!alt && S.rows.some((r) => r.uebung === alt.name);
+    const tage = TAGE.filter((t) => L.einstellungen().kraftTage.includes(t) || t === tag);
+    const name = el('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Kniebeuge', value: alt ? alt.name : '', disabled: hatEintraege, 'aria-label': 'Name der Übung' });
+    const tagWahl = el('select', { 'aria-label': 'Trainingstag' }, tage.map((t) => el('option', { value: t }, t)));
+    tagWahl.value = tag;
+    const zahl = (wert, platz) => el('input', { type: 'text', inputmode: 'numeric', placeholder: platz, value: wert === undefined ? '' : String(wert) });
+    const saetze = zahl(alt ? alt.saetze : 3, 'Sätze');
+    const wMin = zahl(alt ? alt.wdh_min : 6, 'von');
+    const wMax = zahl(alt ? alt.wdh_max : 8, 'bis');
+    const art = el('select', { 'aria-label': 'Art der Übung' },
+      el('option', { value: 'gewicht' }, 'Mit Gewicht'), el('option', { value: 'koerper' }, 'Körpergewicht oder Sprung (ohne kg)'), el('option', { value: 'hilfe' }, 'Hilfsmaschine (Unterstützung sinkt)'));
+    art.value = uebungArt(alt);
+    const schritt = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'z. B. 2,5', value: alt && alt.schritt_kg ? fmt(alt.schritt_kg) : '2,5' });
+    const schrittBlock = el('div', {}, el('label', {}, 'Steigerung pro Schritt (kg)'), schritt);
+    const zeigeSchritt = () => { schrittBlock.hidden = art.value === 'koerper'; };
+    art.addEventListener('change', zeigeSchritt); zeigeSchritt();
+    const fehler = el('div', { class: 'banner rot', hidden: true });
+    const knopf = el('button', { class: 'knopf voll' }, alt ? 'Änderung speichern' : 'Übung hinzufügen');
+    const aus = (text) => { fehler.hidden = false; fehler.textContent = text; return false; };
+    knopf.addEventListener('click', () => {
+      const n = name.value.trim();
+      if (!n) return aus('Der Name fehlt.');
+      const ganz = (feld, label, lo, hi) => { const r = L.leseZahl(feld.value); if (r.leer || r.fehler || !Number.isInteger(r.wert) || r.wert < lo || r.wert > hi) { aus(label + ' muss eine ganze Zahl von ' + lo + ' bis ' + hi + ' sein.'); return null; } return r.wert; };
+      const sa = ganz(saetze, 'Sätze', 1, 10); if (sa === null) return;
+      const mi = ganz(wMin, 'Wiederholungen „von“', 1, 50); if (mi === null) return;
+      const ma = ganz(wMax, 'Wiederholungen „bis“', 1, 50); if (ma === null) return;
+      if (mi > ma) return aus('„von“ darf nicht größer als „bis“ sein.');
+      const neu = { name: n, tag: tagWahl.value, saetze: sa, wdh_min: mi, wdh_max: ma, schritt_kg: null };
+      if (art.value !== 'koerper') {
+        const r = L.leseZahl(schritt.value);
+        if (r.leer || r.fehler || r.wert < 0.25 || r.wert > 20) return aus('Die Steigerung muss zwischen 0,25 und 20 kg liegen.');
+        neu.schritt_kg = r.wert;
+        if (art.value === 'hilfe') neu.unterstuetzt = true;
+      }
+      const liste = UEB.map((u) => ({ ...u }));
+      if (alt) {
+        const i = UEB.indexOf(alt);
+        if (neu.tag === alt.tag) liste[i] = neu; else { liste.splice(i, 1); liste.push(neu); }   // anderer Tag: ans Ende des neuen Tages
+      } else liste.push(neu);
+      const f = planUebernehmen(liste);
+      if (f) return aus(f);
+      ui.uebEdit = null; ui.meldung = alt ? 'Änderung gespeichert.' : 'Übung hinzugefügt.'; render();
+    });
+    const abbrechen = el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.uebEdit = null; render(); } }, 'Abbrechen');
+    const loeschen = alt ? doppeltipp('knopf rot voll', 'Übung löschen', 'Wirklich löschen? Nochmal tippen' + (hatEintraege ? ' (Einträge bleiben im Log)' : ''), () => {
+      const f = planUebernehmen(UEB.filter((u) => u !== alt).map((u) => ({ ...u })));
+      if (f) return aus(f);
+      ui.uebEdit = null; ui.meldung = 'Übung gelöscht.'; render();
+    }, { style: 'margin-top:8px' }) : null;
+    return el('div', { class: 'karte' }, el('h2', {}, alt ? 'Übung bearbeiten' : 'Neue Übung'),
+      hatEintraege ? el('div', { class: 'leise' }, 'Der Name bleibt, solange es Einträge gibt, sonst geht der Verlauf verloren. Zum Umbenennen: Übung löschen und neu anlegen.') : null,
+      el('label', {}, 'Name'), name, el('label', {}, 'Trainingstag'), tagWahl,
+      el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Sätze'), saetze), el('div', { style: 'flex:1' }, el('label', {}, 'Wdh. von'), wMin), el('div', { style: 'flex:1' }, el('label', {}, 'bis'), wMax)),
+      el('label', {}, 'Art'), art, schrittBlock, fehler, knopf, abbrechen, loeschen);
+  }
+
+  /** Plan-Modus eines Tages: Liste mit Bearbeiten und Reihenfolge, dazu „Übung hinzufügen“ */
+  function planTagBearbeiten(tag) {
+    const wurzel = el('div', {});
+    if (ui.meldung) { wurzel.append(el('div', { class: 'banner blau' }, ui.meldung)); ui.meldung = ''; }
+    const liste = UEB.filter((u) => u.tag === tag);
+    if (ui.uebEdit && ui.uebEdit.neu) { wurzel.append(uebungFormular(null, ui.uebEdit.tag)); return wurzel; }
+    liste.forEach((u, i) => {
+      if (ui.uebEdit && ui.uebEdit.name === u.name) { wurzel.append(uebungFormular(u, u.tag)); return; }
+      const verschieben = (richtung) => {
+        const nachbar = liste[i + richtung]; if (!nachbar) return;
+        const l = UEB.map((x) => ({ ...x })); const a = UEB.indexOf(u); const b = UEB.indexOf(nachbar);
+        [l[a], l[b]] = [l[b], l[a]];
+        planUebernehmen(l); render();
+      };
+      wurzel.append(el('div', { class: 'karte' }, el('div', { class: 'zeile spreizen' },
+        el('div', {}, el('h2', {}, u.name), el('div', { class: 'leise' }, uebungKurz(u))),
+        el('div', { class: 'zeile' },
+          el('button', { class: 'knopf leise', 'aria-label': u.name + ' nach oben', disabled: i === 0, onclick: () => verschieben(-1) }, '▲'),
+          el('button', { class: 'knopf leise', 'aria-label': u.name + ' nach unten', disabled: i === liste.length - 1, onclick: () => verschieben(1) }, '▼'))),
+        el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.uebEdit = { name: u.name }; render(); } }, 'Bearbeiten')));
+    });
+    if (!liste.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' gibt es noch keine Übung.'));
+    if (!ui.uebEdit) wurzel.append(el('button', { class: 'knopf voll', onclick: () => { ui.uebEdit = { neu: true, tag }; render(); } }, '＋ Übung hinzufügen'));
+    return wurzel;
+  }
+
   function trainingAnsicht() {
     const wurzel = el('div', {});
     ui.datum = naechsterKrafttag(ui.datum);
@@ -374,7 +470,9 @@
     // Tagesnamen gibt es nur im Beispiel-Plan; sonst steht nur der Wochentag da
     const titel = L.einstellungen().tagesnamen[tag] || null;
     const heutige = sichtbareUebungen(tag);
-    wurzel.append(el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')));
+    wurzel.append(el('div', { class: 'zeile spreizen' }, el('div', { class: 'leise' }, TAGE[wt] + (titel ? ' · ' + titel : '')),
+      el('button', { class: 'text', onclick: () => { ui.planModus = !ui.planModus; ui.uebEdit = null; render(); } }, ui.planModus ? 'Fertig' : '✎ Plan bearbeiten')));
+    if (ui.planModus) { wurzel.append(planTagBearbeiten(tag)); return wurzel; }
     if (heutige.length) wurzel.append(el('div', { class: 'fortschritt' }, el('div', { class: 'fortschritt-text leise' }), el('div', { class: 'fortschritt-balken' }, el('div', {}))));
     if (!UEB.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Es ist noch kein Trainingsplan eingerichtet. Importiere deinen Plan im Reiter Verlauf unter „Plan ändern“.'));
     else if (!heutige.length) wurzel.append(el('div', { class: 'banner gelb' }, 'Für ' + tag + ' ist im Plan keine Übung eingetragen. Ändere den Plan im Reiter Verlauf oder die Krafttage in den Einstellungen.'));
@@ -418,28 +516,45 @@
 
     const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || ui.mDatum; } });
     const eintraege = S.rows.filter((r) => namen.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
+    const alt = ui.mEdit && S.rows.includes(ui.mEdit) && namen.includes(ui.mEdit.uebung) ? ui.mEdit : null;   // Eintrag, der gerade bearbeitet wird
+    if (ui.mEdit && !alt) ui.mEdit = null;
+    const dauer = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Dauer (Min.)', value: alt && alt.reps ? String(alt.reps) : '' });
+    const rpeWahl = el('select', { 'aria-label': 'Anstrengung (RPE)' }, el('option', { value: '' }, 'RPE'), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
+    if (alt && alt.rpe) rpeWahl.value = String(alt.rpe);
+    const gegnerFeld = id === 'volleyball' ? null : el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60, value: alt && alt.uebung === sp.arten.Spiel ? alt.notiz : '' });
     const spielFehler = el('div', { class: 'banner rot', hidden: true });
-    const spielKnopf = el('button', { class: 'knopf voll' }, 'Speichern');
-    const spielTor = torFuer(spielFehler, spielKnopf, 'Speichern');
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Spiel oder Training hinzufügen'),
+    const spielKnopf = el('button', { class: 'knopf voll' }, alt ? 'Änderung speichern' : 'Speichern');
+    const spielTor = torFuer(spielFehler, spielKnopf, alt ? 'Änderung speichern' : 'Speichern');
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, alt ? 'Eintrag bearbeiten' : 'Spiel oder Training hinzufügen'),
       el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
         el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
-      id === 'volleyball' ? null : [el('label', {}, 'Gegner (optional)'), (ui.mGegner = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60 }))],
+      gegnerFeld ? [el('label', {}, 'Gegner (optional)'), gegnerFeld] : null,
+      el('label', {}, 'Dauer und Anstrengung (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
+      el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.'),
       spielFehler, spielKnopf,
+      alt ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; render(); } }, 'Abbrechen') : null,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
-        el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', '')),
-        el('td', { style: 'text-align:right' }, doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
-          S.rows = S.rows.filter((x) => x !== r); speichern(); haptik('doppelt'); render();
-        }, { 'aria-label': 'Eintrag entfernen' }))))) : null));
+        el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', ''), (r.reps || r.rpe) ? el('div', { class: 'leise' }, [r.reps ? r.reps + ' Min.' : '', r.rpe ? 'RPE ' + fmt(r.rpe) : ''].filter(Boolean).join(' · ')) : null),
+        el('td', { style: 'text-align:right' },
+          el('button', { class: 'text', 'aria-label': 'Eintrag bearbeiten', onclick: () => { ui.mEdit = r; ui.mDatum = r.datum; ui.mArt = Object.keys(sp.arten).find((a) => sp.arten[a] === r.uebung) || ui.mArt; render(); window.scrollTo(0, 0); } }, 'Bearbeiten'),
+          ' ', doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
+            S.rows = S.rows.filter((x) => x !== r); if (ui.mEdit === r) ui.mEdit = null; speichern(); haptik('doppelt'); render();
+          }, { 'aria-label': 'Eintrag entfernen' }))))) : null));
     spielKnopf.addEventListener('click', () => {
       const dp = L.pruefeDatumEingabe(datum.value, heute);
-      if (!spielTor(dp.fehler ? [dp.fehler] : [], dp.warnung ? [dp.warnung] : [])) return;
+      const fehlerL = dp.fehler ? [dp.fehler] : [];
+      const dR = L.leseZahl(dauer.value); let min = null;
+      if (dR.fehler) fehlerL.push('Dauer: ' + dR.fehler);
+      else if (!dR.leer) { if (!Number.isInteger(dR.wert) || dR.wert < 1 || dR.wert > 300) fehlerL.push('Die Dauer muss eine ganze Zahl von 1 bis 300 Minuten sein.'); else min = dR.wert; }
+      if (!spielTor(fehlerL, dp.warnung ? [dp.warnung] : [])) return;
       const d = datum.value;
-      S.rows = S.rows.filter((r) => !(r.datum === d && namen.includes(r.uebung)))
-        .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: null, rpe: null, notiz: ui.mArt === 'Spiel' && ui.mGegner ? ui.mGegner.value.trim() : '' });
-      speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
+      const notiz = ui.mArt === 'Spiel' && gegnerFeld ? gegnerFeld.value.trim() : (alt && id === 'volleyball' ? alt.notiz : '');
+      S.rows = S.rows.filter((r) => r !== alt && !(r.datum === d && namen.includes(r.uebung)))
+        .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: min, rpe: rpeWahl.value ? Number(rpeWahl.value) : null, notiz });
+      ui.mEdit = null;
+      speichern(); haptik('ok'); ui.meldung = (alt ? 'Geändert: ' : 'Gespeichert: ') + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
     });
 
     warmupKarten(id).forEach((k) => wurzel.append(k));
@@ -635,7 +750,7 @@
         el('div', { class: 'gewicht' }, v.kern), el('div', {}, v.text),
         el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + (v.plan ? '' : ' Das ist ein Vorschlag, du entscheidest.')));
     }
-    karte.append(el('button', { class: 'knopf voll ' + (offen ? 'leise' : ''), onclick: () => { ui.offen[schluessel] = !offen; render(); } }, offen ? 'Schließen' : (gemacht.length ? 'Noch eine Einheit eintragen' : 'Eintragen')));
+    karte.append(el('button', { class: 'knopf voll ' + (offen ? 'leise' : ''), onclick: () => { ui.offen[schluessel] = !offen; render(); } }, offen ? 'Schließen' : (gemacht.length ? 'Noch eine Einheit eintragen' : v.ruhe ? 'Trotzdem eintragen' : 'Eintragen')));
     if (offen) karte.append(formular);
     return karte;
   }
