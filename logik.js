@@ -789,8 +789,8 @@
   /** Einheiten einer Ausdauer-Sportart, älteste zuerst: [{ datum, satz, km, min, rpe, notiz, kmh }] */
   function ausdauerEinheiten(rows, id) {
     return rows.filter((r) => r.uebung === SPORTARTEN[id].uebung).sort((a, b) => (a.datum + a.satz < b.datum + b.satz ? -1 : 1))
-      .map((r) => ({ datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: r.notiz, kmh: tempoKmh(r.gewicht, r.reps || 0),
-        unplausibel: !!pruefeAusdauer(id, r.gewicht, r.reps || 0).fehler }));
+      .map((r) => { const n = notizLesen(r.notiz); return { datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: n.text, typ: n.typ, watt: n.watt, kmh: tempoKmh(r.gewicht, r.reps || 0),
+        unplausibel: !!pruefeAusdauer(id, r.gewicht, r.reps || 0).fehler }; });
   }
   /** Summe einer Kalenderwoche (Montag-Datum) */
   function wochenUmfang(rows, id, montagDatum) {
@@ -798,7 +798,7 @@
     return { km: Math.round(e.reduce((a, x) => a + x.km, 0) * 10) / 10, min: e.reduce((a, x) => a + x.min, 0), n: e.length };
   }
   /** Eine harte Einheit: ab 60 Minuten oder RPE ab 8 */
-  const istHart = (x) => x.min >= 60 || (x.rpe !== null && x.rpe !== undefined && x.rpe >= 8);
+  const istHart = (x) => x.min >= 60 || x.typ === 'Intervall' || x.typ === 'Test' || (x.rpe !== null && x.rpe !== undefined && x.rpe >= 8);
 
   /** Hinweis für den Beintag: gab oder gibt es am Vortag eine Ausdauer-Einheit? beinDatum = Datum des Beintags. -> Text | null */
   function ausdauerVorBeintag(rows, beinDatum) {
@@ -812,6 +812,154 @@
     const geplant = ids.filter((id) => tagIndex(E[SPORTARTEN[id].tage]).includes(wochentag(vortag)));
     if (geplant.length) return 'Am Vortag ist ' + geplant.map((id) => SPORTARTEN[id].name).join(' und ') + ' geplant. Halte es locker (RPE bis 6), damit die Beine für den Beintag frisch sind.';
     return null;
+  }
+
+  // ---------- Ausdauer: Einheitentyp, Leistung (FTP, Critical Power), Zonen, Vorschlag ----------
+  /* Typ und Watt stehen vorn in der Notiz, z. B. „[Intervall · 245 W] 4 x 8 Min.“, damit das CSV-Format gleich bleibt.
+     Ohne Leistungsmesser bleibt Watt leer; dann rechnet die App mit Tempo (Strecke und Dauer). */
+  const EINHEITSTYPEN = ['Locker', 'Intervall', 'Lang', 'Test'];
+  function notizLesen(notiz) {
+    const t = String(notiz === null || notiz === undefined ? '' : notiz);
+    const m = t.match(/^\[([^\]]*)\]\s*/);
+    if (!m) return { typ: null, watt: null, text: t };
+    let typ = null; let watt = null; let ok = false;
+    m[1].split('·').map((x) => x.trim()).forEach((teil) => {
+      const w = teil.match(/^(\d+(?:[.,]\d+)?)\s*W$/);
+      if (EINHEITSTYPEN.includes(teil) && typ === null) { typ = teil; ok = true; }
+      else if (w && watt === null) { watt = Number(w[1].replace(',', '.')); ok = true; }
+    });
+    return ok ? { typ, watt, text: t.slice(m[0].length) } : { typ: null, watt: null, text: t };
+  }
+  function notizBauen(typ, watt, text) {
+    const teile = [];
+    if (EINHEITSTYPEN.includes(typ)) teile.push(typ);
+    if (watt !== null && watt !== undefined && isFinite(watt)) teile.push(fmt(watt) + ' W');
+    const rest = String(text || '').trim();
+    return (teile.length ? '[' + teile.join(' · ') + ']' + (rest ? ' ' : '') : '') + rest;
+  }
+  /** Durchschnittliche Leistung in Watt. Rad: 30–2500 (darunter Warnung), Laufen: 50–1500. */
+  function pruefeWatt(id, w) {
+    const rad = id === 'radfahren';
+    if (!isFinite(w) || w <= 0) return { fehler: 'Die Leistung muss eine Zahl über 0 sein (Watt).' };
+    if (w > (rad ? 2500 : 1500)) return { fehler: fmt(w) + ' W im Durchschnitt sind nicht machbar. Stimmt die Einheit (Watt, nicht Kilojoule)?' };
+    if (w > (rad ? 600 : 500)) return { warnung: fmt(w) + ' W im Durchschnitt sind sehr hoch (vertippt?).' };
+    if (w < (rad ? 40 : 80)) return { warnung: fmt(w) + ' W sind sehr wenig (vertippt?).' };
+    return {};
+  }
+
+  const TEST_MIN_DAUER = 3; const TEST_MAX_DAUER = 30; const TEST_TAGE = 120;
+  /** Maximal-Tests der letzten 120 Tage (Typ „Test“, 3–30 Min.), älteste zuerst */
+  const leistungsTests = (rows, id, bis) => ausdauerEinheiten(rows, id).filter((x) => x.typ === 'Test' && !x.unplausibel && x.min >= TEST_MIN_DAUER && x.min <= TEST_MAX_DAUER && x.datum <= bis && x.datum >= addTage(bis, -TEST_TAGE));
+
+  /** FTP (Rad) = 95 % der Durchschnittsleistung eines maximalen 20-Minuten-Tests (19–21 Min. gelten). */
+  function ftpVerlauf(rows) {
+    return ausdauerEinheiten(rows, 'radfahren').filter((x) => x.typ === 'Test' && x.watt && !x.unplausibel && x.min >= 19 && x.min <= 21)
+      .map((x) => ({ datum: x.datum, wert: Math.round(x.watt * 0.95), watt20: x.watt }));
+  }
+  const ftpAktuell = (rows, bis) => { const v = ftpVerlauf(rows).filter((x) => x.datum <= bis); return v.length ? v[v.length - 1] : null; };
+
+  /** Critical Power (zwei Parameter, linear: Arbeit = CP · Zeit + W′). Mit Watt in W und J, ohne Watt als kritisches Tempo (CS) in m/s und D′ in m.
+      Braucht mindestens zwei Maximal-Tests, die mindestens um das 1,5-Fache verschieden lang sind (z. B. 3, 7 und 12 Minuten).
+      -> { modus: 'watt'|'tempo', cp, ergaenzung, n } | { grund } */
+  function kritischeLeistung(rows, id, bis) {
+    const tests = leistungsTests(rows, id, bis);
+    const mitWatt = tests.filter((x) => x.watt);
+    const modus = mitWatt.length >= 2 ? 'watt' : 'tempo';
+    const pool = modus === 'watt' ? mitWatt : tests.filter((x) => x.km > 0);
+    if (pool.length < 2) return { grund: 'Für die Berechnung brauche ich mindestens zwei maximale Tests (Typ „Test“, 3 bis 30 Minuten), am besten drei, z. B. 3, 7 und 12 Minuten.' };
+    const dauern = pool.map((x) => x.min);
+    if (Math.max(...dauern) < Math.min(...dauern) * 1.5) return { grund: 'Die Tests sind fast gleich lang. Mache sie unterschiedlich lang, z. B. 3, 7 und 12 Minuten.' };
+    const xs = pool.map((x) => x.min * 60);
+    const ys = pool.map((x) => (modus === 'watt' ? x.watt * x.min * 60 : x.km * 1000));
+    const mx = mittel(xs); const my = mittel(ys);
+    const sxx = xs.reduce((a, x) => a + (x - mx) * (x - mx), 0);
+    const steigung = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx;
+    const achse = my - steigung * mx;
+    if (!(steigung > 0) || achse < 0) return { grund: 'Die Werte passen nicht zusammen (längere Tests dürfen nicht schneller sein als kürzere). Wiederhole die Tests ausgeruht und so hart wie möglich.' };
+    return { modus, cp: modus === 'watt' ? Math.round(steigung) : Math.round(steigung * 100) / 100, ergaenzung: Math.round(achse), n: pool.length };
+  }
+  function cpVerlauf(rows, id) {
+    const daten = [...new Set(leistungsTests(rows, id, '9999-12-31').map((x) => x.datum))];
+    return daten.map((d) => ({ d, k: kritischeLeistung(rows, id, d) })).filter((x) => x.k.cp)
+      .map((x) => ({ datum: x.d, wert: x.k.modus === 'watt' ? x.k.cp : Math.round(x.k.cp * 3.6 * 10) / 10 }));   // Tempo als km/h
+  }
+  const paceAusMs = (ms) => { const sek = Math.round(1000 / ms); return Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'); };
+
+  /** Trainingszonen. Rad: nach FTP (Coggan), Laufen: nach CP bzw. kritischem Tempo. -> [{ name, text, von, bis }] (von/bis in % der Referenz) */
+  const ZONEN = {
+    radfahren: [['Z1 Erholung', 0, 55], ['Z2 Grundlage', 56, 75], ['Z3 Tempo', 76, 90], ['Z4 Schwelle', 91, 105], ['Z5 Hohe Belastung', 106, 120]],
+    laufen: [['Locker', 65, 80], ['Mittel', 80, 90], ['Schwelle', 90, 100], ['Intervall', 100, 115]],
+  };
+  function zonen(id, referenz, modus) {
+    if (!(referenz > 0)) return [];
+    return ZONEN[id].map(([name, von, bis]) => {
+      const f = (p) => referenz * p / 100;
+      const text = modus === 'watt' ? (von === 0 ? 'bis ' + Math.round(f(bis)) + ' W' : Math.round(f(von)) + '–' + Math.round(f(bis)) + ' W')
+        : paceAusMs(f(bis)) + '–' + paceAusMs(f(von)) + ' min/km';
+      return { name, text, von, bis };
+    });
+  }
+  const zoneText = (z) => (z ? z.text : '');
+
+  const tageSeit = (heute, datum) => Math.round((Date.parse(heute + 'T00:00:00Z') - Date.parse(datum + 'T00:00:00Z')) / 86400000);
+  /** Vorschlag für die nächste Einheit (Regeln, kein Plan; die App ändert nichts von selbst). -> { typ, titel, text, grund } */
+  function naechsteEinheit(rows, id, heute) {
+    const rad = id === 'radfahren';
+    const alle = ausdauerEinheiten(rows, id).filter((x) => !x.unplausibel && x.datum <= heute);
+    const innerhalb = (x, tage) => tageSeit(heute, x.datum) <= tage;
+    const hartes = alle.filter((x) => istHart(x));
+    const letzteHart = hartes.length ? hartes[hartes.length - 1] : null;
+    const ftp = rad ? ftpAktuell(rows, heute) : null;
+    const cp = rad ? null : kritischeLeistung(rows, id, heute);
+    const zl = rad ? (ftp ? zonen(id, ftp.wert, 'watt') : []) : (cp && cp.cp ? zonen(id, cp.cp, cp.modus) : []);
+    const zone = (name) => zoneText(zl.find((z) => z.name.includes(name)));
+    const morgenBein = !!E.beinTag && wochentag(addTage(heute, 1)) === WOCHENTAGE.indexOf(E.beinTag);
+    let typ; let grund;
+    if (morgenBein) { typ = 'Locker'; grund = 'Morgen ist Beintag: heute nur locker.'; }
+    else if (letzteHart && tageSeit(heute, letzteHart.datum) <= 1) { typ = 'Locker'; grund = 'Die letzte harte Einheit war vor ' + (tageSeit(heute, letzteHart.datum) === 0 ? 'ein paar Stunden' : 'einem Tag') + ': heute locker.'; }
+    else if (!alle.length) { typ = 'Locker'; grund = 'Noch keine Einheit eingetragen: Starte locker.'; }
+    else if (!alle.some((x) => x.typ === 'Test' && innerhalb(x, 56)) && alle.filter((x) => innerhalb(x, 28)).length >= 4) { typ = 'Test'; grund = 'Dein letzter Test ist über 8 Wochen her (oder es gab noch keinen) und du hast in den letzten 4 Wochen regelmäßig trainiert.'; }
+    else if (!alle.some((x) => x.typ === 'Intervall' && innerhalb(x, 7)) && alle.filter((x) => innerhalb(x, 14)).length >= 2) { typ = 'Intervall'; grund = 'In den letzten 7 Tagen war kein Intervall, dafür mehrere lockere Einheiten.'; }
+    else if (!alle.some((x) => x.typ === 'Lang' && innerhalb(x, 10))) { typ = 'Lang'; grund = 'Länger als 10 Tage keine lange Einheit.'; }
+    else { typ = 'Locker'; grund = 'Du hast die Woche schon abwechslungsreich trainiert: Der Großteil (ca. 80 %) soll locker sein.'; }
+
+    const lang = alle.filter((x) => innerhalb(x, 28)).reduce((a, x) => Math.max(a, x.min), 0);
+    const dauerLang = lang ? Math.max(rad ? 45 : 30, Math.round(lang * 1.1 / 5) * 5) : (rad ? 60 : 40);
+    let titel; let text;
+    if (typ === 'Locker') {
+      titel = 'Locker';
+      text = (rad ? '40–90 Min.' : '30–50 Min.') + ' in Zone 2' + (rad ? '' : ' (Gespräch bleibt möglich)') + ', RPE 3–5' + (zone(rad ? 'Z2' : 'Locker') ? ' · ' + zone(rad ? 'Z2' : 'Locker') : '') + '.';
+    } else if (typ === 'Intervall') {
+      titel = 'Intervall';
+      text = rad ? '10 Min. einrollen, 4 × 8 Min. ' + (zone('Z4') ? 'bei ' + zone('Z4') + ' (Z4)' : 'zügig (RPE 7)') + ', je 4 Min. locker, 10 Min. ausrollen.'
+        : '10 Min. einlaufen, 5 × 3 Min. ' + (zone('Intervall') ? 'bei ' + zone('Intervall') : 'zügig (RPE 8)') + ', je 2 Min. Trab, 10 Min. auslaufen. Knie: bei Schmerz sofort abbrechen.';
+    } else if (typ === 'Lang') {
+      titel = 'Lang';
+      text = 'Etwa ' + dauerLang + ' Min. locker' + (zone(rad ? 'Z2' : 'Locker') ? ' (' + zone(rad ? 'Z2' : 'Locker') + ')' : '') + ', höchstens 10 % länger als deine längste Einheit der letzten 4 Wochen.';
+    } else {
+      titel = 'Test';
+      text = rad ? '20-Minuten-Test: 15 Min. einrollen, 5 Min. zügig, kurz locker, dann 20 Min. so gleichmäßig hart wie möglich. Typ „Test“, 20 Min. und die Durchschnitts-Watt eintragen.'
+        : 'Drei maximale Läufe an verschiedenen Tagen, z. B. 3, 7 und 12 Minuten (nach lockerem Tag, nicht vor dem Beintag). Typ „Test“, Strecke und Dauer eintragen, mit Leistungsmesser auch die Watt.';
+    }
+    return { typ, titel, text, grund };
+  }
+
+  /** Umfang der letzten n Wochen (älteste zuerst): [{ datum (Montag), km, min, n }] */
+  function wochenReihe(rows, id, heute, n) {
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) { const mo = addTage(montag(heute), -7 * i); out.push(Object.assign({ datum: mo }, wochenUmfang(rows, id, mo))); }
+    return out;
+  }
+  /** Bestwerte: längste Strecke, längste Dauer, größte Woche (km), bestes Tempo (ab 15 Min.) */
+  function bestleistungen(rows, id) {
+    const e = ausdauerEinheiten(rows, id).filter((x) => !x.unplausibel);
+    if (!e.length) return null;
+    const lang = e.reduce((a, x) => (x.km > a.km ? x : a), e[0]);
+    const dauer = e.reduce((a, x) => (x.min > a.min ? x : a), e[0]);
+    const schnell = e.filter((x) => x.min >= 15 && x.kmh !== null).reduce((a, x) => (!a || x.kmh > a.kmh ? x : a), null);
+    const wochen = {}; e.forEach((x) => { const m = montag(x.datum); wochen[m] = (wochen[m] || 0) + x.km; });
+    const wMax = Object.entries(wochen).reduce((a, w) => (!a || w[1] > a[1] ? w : a), null);
+    return { laengste: lang, dauer, schnellste: schnell, woche: wMax ? { datum: wMax[0], km: Math.round(wMax[1] * 10) / 10 } : null };
   }
 
   const ZUSCHLAG_MAX = 1500;
@@ -1119,7 +1267,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, notizLesen, notizBauen, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,

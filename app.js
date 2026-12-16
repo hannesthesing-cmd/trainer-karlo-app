@@ -449,6 +449,12 @@
     const minuten = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Minuten' });
     const km = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'km' });
     const rpe = el('select', { 'aria-label': 'RPE' }, el('option', { value: '' }, 'RPE (optional)'), [3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
+    const typWahl = el('select', { 'aria-label': 'Einheitentyp' }, el('option', { value: '' }, 'Typ (optional)'), L.EINHEITSTYPEN.map((x) => el('option', { value: x }, x)));
+    const watt = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ø Watt (nur mit Leistungsmesser)' });
+    const testHinweis = el('div', { class: 'leise', hidden: true }, id === 'radfahren'
+      ? 'Test: 20 Minuten so gleichmäßig hart wie möglich fahren, dann Dauer 20 und die Durchschnitts-Watt eintragen. Daraus rechnet die App deine FTP (95 %). Nicht vor dem Beintag.'
+      : 'Test: maximaler Lauf über 3 bis 30 Minuten, am besten drei Tests über z. B. 3, 7 und 12 Minuten an verschiedenen Tagen. Daraus rechnet die App deine Critical Power (mit Watt) oder dein kritisches Tempo. Nicht vor dem Beintag, bei Knieschmerz abbrechen.');
+    typWahl.addEventListener('change', () => { testHinweis.hidden = typWahl.value !== 'Test'; });
     const notiz = el('textarea', { rows: 2, placeholder: 'Notiz (z. B. Strecke, Wetter, Knie ok)' });
     const vorschau = el('div', { class: 'leise' }, 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.');
     const aktual = () => { const m = zahl(minuten.value); const k = zahl(km.value); vorschau.textContent = m && k ? 'Pace: ' + L.paceText(id, k, m) : 'Pace erscheint, sobald Dauer und Strecke eingetragen sind.'; };
@@ -460,7 +466,9 @@
       e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
       el('label', {}, 'Datum'), datum,
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
-      el('label', {}, 'Anstrengung'), rpe, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf));
+      el('label', {}, 'Anstrengung'), rpe,
+      el('label', {}, 'Einheitentyp'), typWahl, testHinweis,
+      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf));
     knopf.addEventListener('click', () => {
       const f = []; const w = [];
       const mR = L.leseZahl(minuten.value); const kR = L.leseZahl(km.value);
@@ -469,12 +477,17 @@
       const dp = L.pruefeDatumEingabe(datum.value, heute);
       if (dp.fehler) f.push(dp.fehler); else if (dp.warnung) w.push(dp.warnung);
       if (!f.length) { const p = L.pruefeAusdauer(id, kR.wert, mR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
+      const wR = L.leseZahl(watt.value);
+      if (wR.fehler) f.push('Watt: ' + wR.fehler);
+      else if (!wR.leer) { const p = L.pruefeWatt(id, wR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
+      if (typWahl.value === 'Test' && !mR.fehler && !mR.leer && (mR.wert < 3 || mR.wert > 30)) w.push('Ein Test zählt für die Leistungsberechnung nur bei 3 bis 30 Minuten (eingegeben: ' + fmt(mR.wert) + ' Min.).');
       if (!tor(f, w)) return;
       const m = mR.wert; const k = kR.wert;
       const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
-      S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: notiz.value.trim() });
+      S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value) });
       speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
     });
+    wurzel.append(vorschlagKarte(id), leistungKarte(id));
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const mo = L.montag(heute); const vor = L.addTage(mo, -7);
@@ -485,6 +498,7 @@
         el('div', { class: 'zahl' }, el('b', {}, fmt(w0.km) + ' km'), 'Letzte Woche · ' + w0.min + ' Min. · ' + w0.n + (w0.n === 1 ? ' Einheit' : ' Einheiten')))));
 
     const alle = L.ausdauerEinheiten(S.rows, id);
+    if (alle.length) wurzel.append(auswertungKarte(id));
     if (alle.length) {
       const punkte = alle.filter((x) => x.kmh !== null).map((x) => ({ datum: x.datum, wert: Math.round(x.kmh * 10) / 10,
         info: [fmt(x.km) + ' km in ' + x.min + ' Min.', L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
@@ -492,13 +506,60 @@
         el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Letzte Einheiten'),
         alle.slice(-8).reverse().map((x) => el('div', { style: 'margin:8px 0' },
-          el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.'),
+          el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.' + (x.typ ? ' · ' + x.typ : '') + (x.watt ? ' · ' + fmt(x.watt) + ' W' : '')),
             el('button', { class: 'text', 'aria-label': 'Einheit entfernen', onclick: () => {
               S.rows = S.rows.filter((r) => !(r.datum === x.datum && r.uebung === sp.uebung && r.satz === x.satz)); speichern(); haptik('doppelt'); render();
             } }, 'Entfernen')),
           el('div', { class: 'leise' }, (x.unplausibel ? '⚠ Unmöglicher Wert, zählt nicht mit. Bitte entfernen und neu eintragen. · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.notiz ? ' · ' + x.notiz : ''))))));
     } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
     return wurzel;
+  }
+
+  // Vorschlag, Leistung (FTP / Critical Power) und Auswertung für Laufen und Radfahren
+  function vorschlagKarte(id) {
+    const v = L.naechsteEinheit(S.rows, id, heute);
+    return el('div', { class: 'karte' }, el('h2', {}, 'Vorschlag für die nächste Einheit: ' + v.titel),
+      el('div', {}, v.text), el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + ' Das ist ein Vorschlag, du entscheidest.'));
+  }
+  function leistungKarte(id) {
+    const rad = id === 'radfahren';
+    const k = el('div', { class: 'karte' }, el('h2', {}, rad ? 'Leistung (FTP)' : 'Leistung (Critical Power)'));
+    let punkte; let zl = [];
+    if (rad) {
+      const f = L.ftpAktuell(S.rows, heute);
+      punkte = L.ftpVerlauf(S.rows).map((x) => ({ datum: x.datum, wert: x.wert, info: ['20-Min-Test: ' + fmt(x.watt20) + ' W'] }));
+      if (f) {
+        k.append(el('div', { class: 'zahlen' }, el('div', { class: 'zahl' }, el('b', {}, fmt(f.wert) + ' W'), 'FTP (95 % von ' + fmt(f.watt20) + ' W) · ' + datumMitJahr(f.datum))));
+        zl = L.zonen('radfahren', f.wert, 'watt');
+      } else k.append(el('div', { class: 'leise' }, 'Noch keine FTP. Mit Leistungsmesser: Einheit mit Typ „Test“, 20 Min. und Durchschnitts-Watt eintragen. Ohne Leistungsmesser gibt es keine FTP in Watt; dann steuere nach RPE: locker 3–5, zügig 7, hart 8–9.'));
+    } else {
+      const c = L.kritischeLeistung(S.rows, id, heute);
+      punkte = L.cpVerlauf(S.rows, id).map((x) => ({ datum: x.datum, wert: x.wert, info: [] }));
+      if (c.cp) {
+        const w = c.modus === 'watt';
+        k.append(el('div', { class: 'zahlen' },
+          el('div', { class: 'zahl' }, el('b', {}, w ? fmt(c.cp) + ' W' : fmt(Math.round(c.cp * 3.6 * 10) / 10) + ' km/h'), w ? 'Critical Power' : 'Kritisches Tempo (' + L.paceText('laufen', c.cp * 3.6, 60).split(' · ')[0] + ')'),
+          el('div', { class: 'zahl' }, el('b', {}, w ? fmt(Math.round(c.ergaenzung / 100) / 10) + ' kJ' : fmt(c.ergaenzung) + ' m'), w ? 'W′ (Reserve über CP)' : 'D′ (Reserve über kritischem Tempo)')),
+          el('div', { class: 'leise' }, 'Aus ' + c.n + ' Tests der letzten 120 Tage' + (w ? ' (mit Watt).' : ' (ohne Watt, aus Strecke und Dauer).')));
+        zl = L.zonen('laufen', c.cp, c.modus);
+      } else k.append(el('div', { class: 'leise' }, c.grund + ' Mit Leistungsmesser trage zusätzlich die Watt ein, dann rechnet die App in Watt, sonst mit dem Tempo.'));
+    }
+    if (zl.length) k.append(el('div', { style: 'margin-top:8px' }, zl.map((z) => el('div', { class: 'zeile spreizen' }, el('span', {}, z.name), el('b', {}, z.text)))));
+    if (punkte.length >= 2) k.append(el('div', { class: 'leise', style: 'margin-top:8px' }, rad ? 'FTP über die Zeit (W)' : (punkte.length && L.kritischeLeistung(S.rows, id, heute).modus === 'watt' ? 'Critical Power über die Zeit (W)' : 'Kritisches Tempo über die Zeit (km/h)')), diagramm(punkte));
+    k.append(el('div', { class: 'leise', style: 'margin-top:8px' }, 'Richtwerte aus Tests, keine Diagnose. Max-Tests sind sehr hart: nur ausgeruht, nach einem lockeren Tag und nie vor dem Beintag.'));
+    return k;
+  }
+  function auswertungKarte(id) {
+    const k = el('div', { class: 'karte' }, el('h2', {}, 'Auswertung'));
+    const reihe = L.wochenReihe(S.rows, id, heute, 12).filter((x) => x.n > 0);
+    if (reihe.length >= 2) k.append(el('div', { class: 'leise' }, 'Kilometer pro Woche (letzte 12 Wochen)'), diagramm(reihe.map((x) => ({ datum: x.datum, wert: x.km, info: [x.min + ' Min. · ' + x.n + (x.n === 1 ? ' Einheit' : ' Einheiten')] }))));
+    const b = L.bestleistungen(S.rows, id);
+    if (b) k.append(el('div', { class: 'zahlen', style: 'margin-top:8px' },
+      el('div', { class: 'zahl' }, el('b', {}, fmt(b.laengste.km) + ' km'), 'Längste Strecke · ' + datumKurz(b.laengste.datum)),
+      el('div', { class: 'zahl' }, el('b', {}, b.dauer.min + ' Min.'), 'Längste Dauer · ' + datumKurz(b.dauer.datum)),
+      b.schnellste ? el('div', { class: 'zahl' }, el('b', {}, L.paceText(id, b.schnellste.km, b.schnellste.min).split(' · ')[0]), 'Bestes Tempo ab 15 Min. · ' + datumKurz(b.schnellste.datum)) : null,
+      b.woche ? el('div', { class: 'zahl' }, el('b', {}, fmt(b.woche.km) + ' km'), 'Größte Woche · ab ' + datumKurz(b.woche.datum)) : null));
+    return k;
   }
 
   // ---------- Sammel-Reiter „Sport“ (ab 4 aktiven Sportarten) ----------
