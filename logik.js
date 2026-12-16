@@ -345,9 +345,17 @@
   /** Plan als lesbares JSON (eine Übung pro Zeile) */
   function planAlsText(plan) { return '[\n' + plan.map((u) => '  ' + JSON.stringify(u)).join(',\n') + '\n]'; }
 
+  /** Rolle für alle Plan-Prompts: Fachberater, der nur mit belegbarem Grundwissen plant (sport: Text, z. B. „Krafttraining“) */
+  function beraterRolle(sport) {
+    return 'ROLLE: Du bist ein professioneller Sportberater für ' + sport + ' und arbeitest wie ein erfahrener Trainer mit sport- und trainingswissenschaftlicher Ausbildung. ' +
+      'Alles, was du planst, beruht auf gesichertem physiologischem Grundwissen: Belastung und Erholung (Superkompensation), progressive Steigerung in kleinen Schritten, sinnvolles Verhältnis von Umfang und Intensität, Periodisierung mit Deload, Anforderungen der Sportart und Verletzungsvorbeugung. ' +
+      'Der Plan muss im Alltag wirklich funktionieren: keine wilden Theorien, keine Modetrends, keine Übungen oder Methoden ohne klaren Nutzen für mein Ziel. ' +
+      'Passen meine Wünsche nicht zu meinem Ziel oder sind sie unrealistisch, sage mir das ehrlich und schlage etwas Besseres vor. Bist du bei etwas unsicher oder fehlen dir Angaben, frage nach, statt zu raten.\n\n';
+  }
+
   /** Fertiger Text zum Kopieren für ein beliebiges Chat-Modell */
   function planVorlage(plan) {
-    return 'Ich trainiere mit einer Trainings-App. Unten steht mein Trainingsplan als JSON.\n' +
+    return beraterRolle('Kraft- und Sporttraining') + 'Ich trainiere mit einer Trainings-App. Unten steht mein Trainingsplan als JSON.\n' +
       'Ändere ihn so: [HIER DEINE ÄNDERUNG EINTRAGEN]\n\n' +
       'Regeln:\n' +
       '- Schreibe zuerst kurz auf, was du ändern würdest (welche Übung wird gestrichen, ergänzt oder angepasst), und frage mich, ob das so passt. Noch kein JSON.\n' +
@@ -368,7 +376,7 @@
       { name: 'Klimmzüge', tag: E.kraftTage[0], saetze: 3, wdh_min: 6, wdh_max: 8, schritt_kg: 5, unterstuetzt: true },
       { name: 'Plank', tag: E.kraftTage[E.kraftTage.length - 1], saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null },
     ];
-    return 'Du bist mein Trainer. Erstelle mir einen Krafttrainingsplan für meine Trainings-App.\n\n' +
+    return beraterRolle('Krafttraining und die Sportarten, die ich nenne') + 'Erstelle mir einen Krafttrainingsplan für meine Trainings-App.\n\n' +
       'SCHRITT 1: Stelle mir zuerst alle Fragen auf einmal und warte auf meine Antworten:\n' +
       '- Welche Sportart(en) mache ich, und was ist mein Ziel (z. B. Muskelaufbau, Sprungkraft, Kraft)?\n' +
       '- Wie viel Trainingserfahrung habe ich?\n' +
@@ -643,7 +651,7 @@
     const rad = id === 'radfahren';
     const name = SPORTARTEN[id].name;
     const beispiel = ausdauerBeispiel(id);
-    return 'Du bist mein Ausdauertrainer. Erstelle mir einen ausführlichen ' + name + '-Plan für meine Trainings-App.\n\n' +
+    return beraterRolle(name + ' und Ausdauertraining') + 'Erstelle mir einen ausführlichen ' + name + '-Plan für meine Trainings-App.\n\n' +
       (c.referenz ? 'Meine aktuellen Werte laut App: ' + c.referenz + '.\n' : '') +
       (c.einschr && c.einschr.length ? 'Meine Einschränkungen laut Profil: ' + c.einschr.join('; ') + '. Berücksichtige sie, stelle keine Diagnosen und empfiehl bei Schmerzen Arzt oder Physio.\n' : '') +
       '\nSCHRITT 1: Stelle mir zuerst alle Fragen auf einmal und warte auf meine Antworten:\n' +
@@ -680,7 +688,7 @@
       einschraenkungen: ['Schulter: Überkopfdrücken vorsichtig steigern'],
       ausdauerplan: { radfahren: ausdauerBeispiel('radfahren', ['Do', 'Sa']) },
     };
-    return 'Du bist mein Trainer und richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
+    return beraterRolle('jede Sportart, die ich wähle (Krafttraining, Fußball, Volleyball, Reiten, Laufen, Radfahren), und für die Ernährung im Sport') + 'Du richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
       'ABLAUF (stelle immer nur einen Block Fragen, warte auf meine Antwort, erkläre kurz):\n\n' +
       '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Reiten, Laufen, Radfahren.\n\n' +
       '2. Zu jeder gewählten Sportart:\n' +
