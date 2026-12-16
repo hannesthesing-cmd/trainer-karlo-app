@@ -573,17 +573,11 @@
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
       el('div', { class: 'leise' }, 'Training: ' + L.einstellungen()[sp.tage].join(', ') + '.'),
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, el('div', { class: 'zeile spreizen' }, el('span', {}, spielText(x, true)),
-        el('span', { style: 'white-space:nowrap' },
-          el('button', { class: 'text', 'aria-label': 'Spiel bearbeiten', onclick: () => {
-            if (x.eigen) { ui.mEdit = S.rows.find((r) => r.uebung === sp.arten.Spiel && r.datum === x.datum) || null; ui.mPlan = null; }
-            else { ui.mEdit = null; ui.mPlan = { datum: x.datum }; }
-            ui.mDatum = x.datum; ui.mArt = 'Spiel'; render(); window.scrollTo(0, 0);
-          } }, 'Bearbeiten'),
-          ' ', doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
-            if (x.eigen) S.rows = S.rows.filter((r) => !(r.uebung === sp.arten.Spiel && r.datum === x.datum));
-            else S.spielplan = L.spielplanEntfernen(S.spielplan, id, x.datum);
-            ui.mEdit = null; ui.mPlan = null; speichern(); haptik('doppelt'); ui.meldung = 'Spiel am ' + datumKurz(x.datum) + ' entfernt.'; render();
-          }, { 'aria-label': 'Spiel entfernen' }))))))
+        el('button', { class: 'text', style: 'white-space:nowrap', 'aria-label': 'Spiel bearbeiten', onclick: () => {
+          if (x.eigen) { ui.mEdit = S.rows.find((r) => r.uebung === sp.arten.Spiel && r.datum === x.datum) || null; ui.mPlan = null; }
+          else { ui.mEdit = null; ui.mPlan = { datum: x.datum }; }
+          ui.mDatum = x.datum; ui.mArt = 'Spiel'; render(); window.scrollTo(0, 0);
+        } }, 'Bearbeiten')))))
         : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine Spiele eingetragen. Trage unten deine Spiele ein.')));
 
     const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || ui.mDatum; } });
@@ -616,6 +610,13 @@
         el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.')],
       spielFehler, spielKnopf,
       bearbeitet ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; ui.mPlan = null; render(); } }, 'Abbrechen') : null,
+      planSpiel || (alt && alt.uebung === sp.arten.Spiel)
+        ? doppeltipp('knopf leise voll', 'Spiel löschen', 'Wirklich löschen? Nochmal tippen', () => {
+          const d0 = planSpiel ? planSpiel.datum : alt.datum;
+          if (planSpiel) S.spielplan = L.spielplanEntfernen(S.spielplan, id, d0);
+          else S.rows = S.rows.filter((r) => r !== alt);
+          ui.mEdit = null; ui.mPlan = null; speichern(); haptik('doppelt'); ui.meldung = 'Spiel am ' + datumKurz(d0) + ' gelöscht.'; render();
+        }, { style: 'margin-top:8px', 'aria-label': 'Spiel löschen' }) : null,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', ''), (r.reps || r.rpe) ? el('div', { class: 'leise' }, [r.reps ? r.reps + ' Min.' : '', r.rpe ? 'RPE ' + fmt(r.rpe) : ''].filter(Boolean).join(' · ')) : null),
         el('td', { style: 'text-align:right' },
