@@ -886,7 +886,7 @@
   /** Einheiten einer Ausdauer-Sportart, älteste zuerst: [{ datum, satz, km, min, rpe, notiz, kmh }] */
   function ausdauerEinheiten(rows, id) {
     return rows.filter((r) => r.uebung === SPORTARTEN[id].uebung).sort((a, b) => (a.datum + a.satz < b.datum + b.satz ? -1 : 1))
-      .map((r) => { const n = notizLesen(r.notiz); return { datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: n.text, typ: n.typ, watt: n.watt, kmh: tempoKmh(r.gewicht, r.reps || 0),
+      .map((r) => { const n = notizLesen(r.notiz); return { datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: n.text, typ: n.typ, watt: n.watt, iv: n.iv || null, kmh: tempoKmh(r.gewicht, r.reps || 0),
         unplausibel: !!pruefeAusdauer(id, r.gewicht, r.reps || 0).fehler }; });
   }
   /** Summe einer Kalenderwoche (Montag-Datum) */
@@ -915,24 +915,92 @@
   /* Typ und Watt stehen vorn in der Notiz, z. B. „[Intervall · 245 W] 4 x 8 Min.“, damit das CSV-Format gleich bleibt.
      Ohne Leistungsmesser bleibt Watt leer; dann rechnet die App mit Tempo (Strecke und Dauer). */
   const EINHEITSTYPEN = ['Locker', 'Intervall', 'Lang', 'Test'];
+  const zahlTeil = (t) => Number(String(t).replace(',', '.'));
   function notizLesen(notiz) {
     const t = String(notiz === null || notiz === undefined ? '' : notiz);
     const m = t.match(/^\[([^\]]*)\]\s*/);
     if (!m) return { typ: null, watt: null, text: t };
     let typ = null; let watt = null; let ok = false;
+    const iv = {};
     m[1].split('·').map((x) => x.trim()).forEach((teil) => {
-      const w = teil.match(/^(\d+(?:[.,]\d+)?)\s*W$/);
+      let w;
       if (EINHEITSTYPEN.includes(teil) && typ === null) { typ = teil; ok = true; }
-      else if (w && watt === null) { watt = Number(w[1].replace(',', '.')); ok = true; }
+      else if ((w = teil.match(/^(\d+(?:[.,]\d+)?)\s*W$/)) && watt === null) { watt = zahlTeil(w[1]); ok = true; }
+      else if ((w = teil.match(/^(\d+)\s*×\s*(\d+(?:[.,]\d+)?)\s*(m|Min\.)$/)) && iv.anzahl === undefined) { iv.anzahl = Number(w[1]); iv.laenge = zahlTeil(w[2]); iv.einheit = w[3] === 'm' ? 'm' : 'min'; ok = true; }
+      else if ((w = teil.match(/^Ø\s*(\d+):(\d{2})\s*\/km$/)) && iv.paceSek === undefined) { iv.paceSek = Number(w[1]) * 60 + Number(w[2]); ok = true; }
+      else if ((w = teil.match(/^Ø\s*(\d+(?:[.,]\d+)?)\s*km\/h$/)) && iv.kmh === undefined) { iv.kmh = zahlTeil(w[1]); ok = true; }
+      else if ((w = teil.match(/^Ø\s*(\d+(?:[.,]\d+)?)\s*W$/)) && iv.watt === undefined) { iv.watt = zahlTeil(w[1]); ok = true; }
+      else if ((w = teil.match(/^Pause\s*(\d+(?:[.,]\d+)?)\s*Min\.$/)) && iv.pauseMin === undefined) { iv.pauseMin = zahlTeil(w[1]); ok = true; }
     });
-    return ok ? { typ, watt, text: t.slice(m[0].length) } : { typ: null, watt: null, text: t };
+    if (!ok) return { typ: null, watt: null, text: t };
+    const out = { typ, watt, text: t.slice(m[0].length) };
+    if (iv.anzahl !== undefined) out.iv = { anzahl: iv.anzahl, laenge: iv.laenge, einheit: iv.einheit, paceSek: iv.paceSek === undefined ? null : iv.paceSek, kmh: iv.kmh === undefined ? null : iv.kmh, watt: iv.watt === undefined ? null : iv.watt, pauseMin: iv.pauseMin === undefined ? null : iv.pauseMin };
+    return out;
   }
-  function notizBauen(typ, watt, text) {
+  const paceVonSek = (sek) => Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0');
+  /** Intervall-Angaben für die Notiz: „5 × 800 m · Ø 4:10/km · Pause 2 Min.“ */
+  function intervallTeile(iv) {
+    if (!iv || !Number.isInteger(iv.anzahl) || !isFinite(iv.laenge)) return [];
+    const teile = [iv.anzahl + ' × ' + fmt(iv.laenge) + ' ' + (iv.einheit === 'm' ? 'm' : 'Min.')];
+    if (iv.paceSek) teile.push('Ø ' + paceVonSek(iv.paceSek) + '/km');
+    if (iv.kmh) teile.push('Ø ' + fmt(iv.kmh) + ' km/h');
+    if (iv.watt) teile.push('Ø ' + fmt(iv.watt) + ' W');
+    if (iv.pauseMin) teile.push('Pause ' + fmt(iv.pauseMin) + ' Min.');
+    return teile;
+  }
+  /** Lesbarer Text der Intervalle, z. B. „5 × 800 m, Ø 4:10/km, Pause 2 Min.“ (leer, wenn keine) */
+  const intervallText = (iv) => intervallTeile(iv).join(', ');
+  function notizBauen(typ, watt, text, iv) {
     const teile = [];
     if (EINHEITSTYPEN.includes(typ)) teile.push(typ);
     if (watt !== null && watt !== undefined && isFinite(watt)) teile.push(fmt(watt) + ' W');
+    if (typ === 'Intervall') intervallTeile(iv).forEach((x) => teile.push(x));
     const rest = String(text || '').trim();
     return (teile.length ? '[' + teile.join(' · ') + ']' + (rest ? ' ' : '') : '') + rest;
+  }
+  /** Pace „4:10“ (min:sek pro km) -> Sekunden pro km. -> { leer } | { fehler } | { sek } */
+  function lesePace(text) {
+    const t = String(text === null || text === undefined ? '' : text).trim();
+    if (!t) return { leer: true };
+    const m = t.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m || Number(m[2]) > 59) return { fehler: 'Bitte die Pace als Minuten:Sekunden pro km schreiben, z. B. 4:10.' };
+    return { sek: Number(m[1]) * 60 + Number(m[2]) };
+  }
+  /** Intervalle einer Einheit prüfen. iv = { anzahl, laenge, einheit: 'm'|'min', paceSek, kmh, watt, pauseMin }, min/km = Gesamtdauer/-strecke der Einheit.
+      Unmögliches -> { fehler }, Ungewöhnliches -> { warnung } */
+  function pruefeIntervalle(id, iv, min, km) {
+    const rad = id === 'radfahren';
+    if (!Number.isInteger(iv.anzahl) || iv.anzahl < 1 || iv.anzahl > 30) return { fehler: 'Die Anzahl der Intervalle muss eine ganze Zahl von 1 bis 30 sein.' };
+    if (!isFinite(iv.laenge)) return { fehler: 'Bitte die Länge eines Intervalls angeben.' };
+    if (iv.einheit === 'm') {
+      if (rad) return { fehler: 'Beim Radfahren bitte die Länge in Minuten angeben.' };
+      if (iv.laenge < 50 || iv.laenge > 10000) return { fehler: 'Ein Intervall muss zwischen 50 und 10000 m lang sein (eingegeben: ' + fmt(iv.laenge) + ' m).' };
+    } else if (iv.laenge < 0.5 || iv.laenge > 60) return { fehler: 'Ein Intervall muss zwischen 0,5 und 60 Minuten dauern (eingegeben: ' + fmt(iv.laenge) + ' Min.).' };
+    if (iv.pauseMin !== null && iv.pauseMin !== undefined && (!isFinite(iv.pauseMin) || iv.pauseMin < 0 || iv.pauseMin > 30)) return { fehler: 'Die Pause muss zwischen 0 und 30 Minuten liegen.' };
+    let warnung;
+    if (iv.paceSek) {
+      if (rad) return { fehler: 'Beim Radfahren bitte km/h oder Watt angeben, keine Pace.' };
+      if (iv.paceSek < 120) return { fehler: 'Eine Pace von ' + paceVonSek(iv.paceSek) + ' min/km ist nicht machbar (schneller als 2:00).' };
+      if (iv.paceSek > 900) warnung = 'Eine Pace von ' + paceVonSek(iv.paceSek) + ' min/km ist sehr langsam für ein Intervall (vertippt?).';
+    }
+    if (iv.kmh) {
+      if (!rad) return { fehler: 'Beim Laufen bitte die Pace (min:sek pro km) angeben, nicht km/h.' };
+      if (iv.kmh > 80) return { fehler: fmt(iv.kmh) + ' km/h im Durchschnitt sind nicht machbar.' };
+      if (iv.kmh < 5) warnung = fmt(iv.kmh) + ' km/h sind sehr langsam für ein Intervall (vertippt?).';
+    }
+    if (iv.watt) { const p = pruefeWatt(id, iv.watt); if (p.fehler) return p; if (p.warnung && !warnung) warnung = p.warnung; }
+    // Zeit und Strecke der Intervalle müssen in die Einheit passen
+    const sekProIv = iv.einheit === 'm' ? (iv.paceSek ? iv.laenge / 1000 * iv.paceSek : null) : iv.laenge * 60;
+    if (sekProIv !== null) {
+      const gesamt = iv.anzahl * sekProIv / 60 + (iv.anzahl - 1) * (iv.pauseMin || 0);
+      if (gesamt > min + 0.5) return { fehler: 'Die Intervalle dauern etwa ' + fmt(Math.round(gesamt * 10) / 10) + ' Min. (mit Pausen), die ganze Einheit nur ' + fmt(min) + ' Min.' };
+    }
+    let ivKm = null;
+    if (iv.einheit === 'm') ivKm = iv.anzahl * iv.laenge / 1000;
+    else if (iv.paceSek) ivKm = iv.anzahl * iv.laenge * 60 / iv.paceSek;
+    else if (iv.kmh) ivKm = iv.anzahl * iv.laenge / 60 * iv.kmh;
+    if (ivKm !== null && ivKm > km * 1.05 + 0.1) return { fehler: 'Die Intervalle ergeben ' + fmt(Math.round(ivKm * 100) / 100) + ' km, mehr als die ganze Einheit (' + fmt(km) + ' km). Stimmen Länge, Tempo und Gesamtstrecke?' };
+    return warnung ? { warnung } : {};
   }
   /** Durchschnittliche Leistung in Watt. Rad: 30–2500 (darunter Warnung), Laufen: 50–1500. */
   function pruefeWatt(id, w) {
@@ -1165,7 +1233,7 @@
       if (e) {
         const ref = planReferenz(rows, id, heute, opt.plan);
         const hart = e.typ === 'Intervall' || e.typ === 'Test';
-        return { typ: e.typ, titel: e.typ, plan: true, kern: planEinheitKern(id, e, ref), text: planEinheitText(id, e, ref, opt.plan.referenz === 'ftp' ? 'FTP' : opt.plan.referenz === 'cp' ? 'CP' : '') + (e.hinweis ? '. ' + e.hinweis : '') + (hart && einschr.length ? ' Dein Profil nennt Einschränkungen (' + einschr.join('; ') + '): bei Schmerz sofort abbrechen.' : ''),
+        return { typ: e.typ, titel: e.typ, plan: true, einheit: e, kern: planEinheitKern(id, e, ref), text: planEinheitText(id, e, ref, opt.plan.referenz === 'ftp' ? 'FTP' : opt.plan.referenz === 'cp' ? 'CP' : '') + (e.hinweis ? '. ' + e.hinweis : '') + (hart && einschr.length ? ' Dein Profil nennt Einschränkungen (' + einschr.join('; ') + '): bei Schmerz sofort abbrechen.' : ''),
           grund: 'Heute laut deinem Plan (Woche ' + planStd.nr + ' von ' + opt.plan.wochen.length + (planStd.woche.typ !== 'aufbau' ? ', ' + planStd.woche.typ : '') + ').' + (hart && morgenBein ? ' Achtung: Morgen ist Beintag, verschiebe die harte Einheit, wenn die Beine schwer sind.' : '') };
       }
     }
@@ -1537,7 +1605,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, intervallText, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
