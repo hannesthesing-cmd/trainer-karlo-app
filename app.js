@@ -444,9 +444,12 @@
   }
 
   // ---------- Ausdauer (Laufen, Radfahren) ----------
+  const AUSDAUER_FARBE = { laufen: '#5fc4d0', radfahren: '#b58cf0' };   // wie --laufen und --rad in index.html
+  const AUSDAUER_KLASSE = { laufen: 'laufen', radfahren: 'rad' };
   function ausdauerAnsicht(id) {
     const sp = L.SPORTARTEN[id];
     const wurzel = el('div', {}, el('h1', {}, sp.name));
+    wurzel.style.setProperty('--akzent', AUSDAUER_FARBE[id]);   // Knöpfe, Kurven und Rahmen in der Farbe der Sportart
     if (ui.meldung) wurzel.append(el('div', { class: 'banner blau' }, ui.meldung));
     const e = L.einstellungen();
     const hinweis = L.ausdauerVorBeintag(S.rows, L.addTage(heute, 1));
@@ -469,13 +472,13 @@
     const fehler = el('div', { class: 'banner rot', hidden: true });
     const knopf = el('button', { class: 'knopf voll' }, 'Speichern');
     const tor = torFuer(fehler, knopf, 'Speichern');
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einheit eintragen'),
+    const formular = el('div', {}, el('h2', {}, 'Einheit eintragen'),
       e[sp.tage].length ? el('div', { class: 'leise' }, 'Geplante Tage: ' + e[sp.tage].join(', ') + '.') : null,
       el('label', {}, 'Datum'), datum,
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
       el('label', {}, 'Anstrengung'), rpe,
       el('label', {}, 'Einheitentyp'), typWahl, testHinweis,
-      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf));
+      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf);
     knopf.addEventListener('click', () => {
       const f = []; const w = [];
       const mR = L.leseZahl(minuten.value); const kR = L.leseZahl(km.value);
@@ -492,10 +495,10 @@
       const m = mR.wert; const k = kR.wert;
       const satz = S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
       S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value) });
-      speichern(); haptik('ok'); ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
+      speichern(); haptik('ok'); ui.offen['ausd-' + id] = false; ui.meldung = 'Gespeichert: ' + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
     });
     if (S.einschraenkungen.length) wurzel.append(el('div', { class: 'leise' }, 'Dein Profil: ' + S.einschraenkungen.join('; ') + '. Die App berücksichtigt das in den Hinweisen, ersetzt aber keinen Arzt oder Physio.'));
-    wurzel.append(planKarte(id), vorschlagKarte(id), leistungKarte(id));
+    wurzel.append(heuteKarte(id, formular), planKarte(id), leistungKarte(id));
     warmupKarten(id).forEach((k) => wurzel.append(k));
 
     const mo = L.montag(heute); const vor = L.addTage(mo, -7);
@@ -524,10 +527,25 @@
   }
 
   // Vorschlag, Leistung (FTP / Critical Power) und Auswertung für Laufen und Radfahren
-  function vorschlagKarte(id) {
+  function heuteKarte(id, formular) {
+    const sp = L.SPORTARTEN[id];
     const v = L.naechsteEinheit(S.rows, id, heute, { einschr: S.einschraenkungen, plan: S.ausdauerplan[id] || null });
-    return el('div', { class: 'karte' }, el('h2', {}, v.plan ? 'Heute laut Plan: ' + v.titel : 'Vorschlag für die nächste Einheit: ' + v.titel),
-      el('div', {}, v.text), el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + (v.plan ? '' : ' Das ist ein Vorschlag, du entscheidest.')));
+    const gemacht = L.ausdauerEinheiten(S.rows, id).filter((x) => x.datum === heute);
+    const schluessel = 'ausd-' + id; const offen = !!ui.offen[schluessel];
+    const karte = el('div', { class: 'karte uebung ' + AUSDAUER_KLASSE[id] + (gemacht.length ? ' fertig' : '') });
+    if (gemacht.length) {
+      const km = gemacht.reduce((a, x) => a + x.km, 0); const min = gemacht.reduce((a, x) => a + x.min, 0);
+      karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, 'Heute: ' + sp.name),
+        el('span', { class: 'ergebnis' }, (speicherOk ? '✓ ' : '⚠ nicht gespeichert · ') + fmt(Math.round(km * 10) / 10) + ' km · ' + min + ' Min.')),
+        el('div', { class: 'leise' }, gemacht.map((x) => (x.typ ? x.typ + ' · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')).join(' | ')));
+    } else {
+      karte.append(el('div', { class: 'zeile spreizen' }, el('h2', {}, v.plan ? 'Heute laut Plan' : 'Vorschlag für heute'), el('span', { class: 'badge deload' }, v.titel)),
+        el('div', { class: 'gewicht' }, v.kern), el('div', {}, v.text),
+        el('div', { class: 'leise', style: 'margin-top:6px' }, v.grund + (v.plan ? '' : ' Das ist ein Vorschlag, du entscheidest.')));
+    }
+    karte.append(el('button', { class: 'knopf voll ' + (offen ? 'leise' : ''), onclick: () => { ui.offen[schluessel] = !offen; render(); } }, offen ? 'Schließen' : (gemacht.length ? 'Noch eine Einheit eintragen' : 'Eintragen')));
+    if (offen) karte.append(formular);
+    return karte;
   }
   function referenzText(id) {
     if (id === 'radfahren') { const f = L.ftpAktuell(S.rows, heute); return f ? 'FTP ' + fmt(f.wert) + ' W (Test vom ' + datumMitJahr(f.datum) + ')' : ''; }
@@ -555,6 +573,13 @@
     const refName = plan.referenz === 'ftp' ? 'FTP' : plan.referenz === 'cp' ? 'CP' : '';
     const k = el('div', { class: 'karte' }, el('h2', {}, 'Trainingsplan'),
       el('div', { class: 'leise' }, (plan.ziel ? 'Ziel: ' + plan.ziel + ' · ' : '') + 'Basis: ' + ({ ftp: 'FTP', cp: 'Critical Power', rpe: 'Anstrengung (RPE)' })[plan.referenz] + ' · ' + plan.wochen.length + ' Wochen ab ' + datumMitJahr(plan.start)));
+    const wk = L.wettkampfInfo(plan, heute);
+    if (wk) {
+      const rest = wk.tage > 0 ? 'noch ' + (wk.wochen ? wk.wochen + (wk.wochen === 1 ? ' Woche' : ' Wochen') + (wk.restTage ? ' und ' : '') : '') + (wk.restTage ? wk.restTage + (wk.restTage === 1 ? ' Tag' : ' Tage') : '')
+        : wk.tage === 0 ? 'heute ist es soweit' : 'vorbei seit ' + (wk.wochen ? wk.wochen + (wk.wochen === 1 ? ' Woche' : ' Wochen') : wk.restTage + (wk.restTage === 1 ? ' Tag' : ' Tagen'));
+      k.append(el('div', { class: 'banner blau' }, el('b', {}, 'Wettkampf: ' + wk.name + (wk.km ? ' (' + fmt(wk.km) + ' km)' : '') + ' am ' + datumMitJahr(wk.datum)), el('div', {}, rest +
+        (wk.wunschzeit ? ' · Wunschzeit ' + wk.wunschzeit + (wk.wunschtempo ? ' (' + wk.wunschtempo + ')' : '') : ''))));
+    }
     if (jetzt.status === 'vor') k.append(el('div', { class: 'banner blau' }, 'Der Plan beginnt am ' + datumMitJahr(L.montag(plan.start)) + '.'));
     if (jetzt.status === 'ende') k.append(el('div', { class: 'banner blau' }, 'Der Plan ist zu Ende. Erstelle unten einen neuen, am besten nach einem frischen Test.'));
     if (plan.referenz !== 'rpe' && !ref) k.append(el('div', { class: 'banner gelb' }, 'Der Plan rechnet in Prozent von ' + (plan.referenz === 'ftp' ? 'FTP' : 'Critical Power') + ', aber es gibt noch keinen Testwert. Trage eine Einheit mit Typ „Test“ ein (siehe Karte „Leistung“), dann zeigt die App Watt' + (id === 'laufen' ? ' oder Pace' : '') + '.'));
@@ -629,6 +654,7 @@
     if (!ids.includes(ui.sport)) ui.sport = ids[0];
     const wurzel = el('div', {}, el('div', { class: 'chips' }, ids.map((id) => el('button', {
       class: 'chip' + (id === ui.sport ? ' aktiv' : ''), onclick: () => { ui.sport = id; ui.meldung = ''; render(); window.scrollTo(0, 0); },
+      style: AUSDAUER_FARBE[id] ? (id === ui.sport ? 'background:' + AUSDAUER_FARBE[id] + ';border-color:' + AUSDAUER_FARBE[id] : 'border-color:' + AUSDAUER_FARBE[id]) : null,
     }, L.SPORTARTEN[id].name))));
     wurzel.append(sportInhalt(ui.sport));
     return wurzel;
@@ -818,7 +844,8 @@
           if (kraftWT().includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else if (sportTab) ui.tab = sportTab; else return;
           render(); window.scrollTo(0, 0);
         },
-      }, String(Number(d.slice(8)))));
+      }, String(Number(d.slice(8))), (st.ausdauer && st.ausdauer.length) || (st.ausdauerGeplant && st.ausdauerGeplant.length)
+        ? el('span', { class: 'punkte' }, (st.ausdauer || []).map((a) => el('i', { class: 'punkt ' + a })), (st.ausdauerGeplant || []).map((a) => el('i', { class: 'punkt leer ' + a }))) : null));
     });
     const gruen = status.filter((s) => s.farbe === 'gruen').length;
     const geplant = gruen + status.filter((s) => s.farbe === 'rot').length;
@@ -836,8 +863,10 @@
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
         kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten offen' }), 'Kraft steht an') : null,
         L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
-        L.ausdauerTageIdx().length ? el('span', {}, el('i', { class: 'kasten ausdauer' }), 'Laufen/Rad geplant') : null,
-        el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag')),
+        L.einstellungen().module.laufen && L.einstellungen().laufTage.length ? el('span', {}, el('i', { class: 'kasten laufen' }), 'Laufen geplant') : null,
+        L.einstellungen().module.radfahren && L.einstellungen().radTage.length ? el('span', {}, el('i', { class: 'kasten rad' }), 'Rad geplant') : null,
+        el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag'),
+        L.ausdauerTageIdx().length ? el('span', {}, el('i', { class: 'punkt laufen' }), ' erledigt, ', el('i', { class: 'punkt leer laufen' }), ' geplant (Laufen/Rad)') : null),
       geplant ? el('div', { class: 'leise', style: 'margin-top:6px' }, 'Kraft in diesem Monat: ' + gruen + ' von ' + geplant + ' Trainingstagen') : null);
   }
 
@@ -928,7 +957,10 @@
     return text + (rpe.length ? ' · RPE ' + fmt(Math.max(...rpe)) : '');
   }
 
+  const ausdauerKurvenAlle = () => L.SPORT_IDS.filter((id) => L.SPORTARTEN[id].typ === 'ausdauer' && L.einstellungen().module[id]).flatMap((id) => L.ausdauerKurven(S.rows, id));
   function kurvenDaten(name) {
+    const ak = ausdauerKurvenAlle().find((k) => k.name === name);
+    if (ak) return { punkte: ak.punkte, einheit: ak.einheit, cfg: null, art: 'max', farbe: AUSDAUER_FARBE[ak.id], hinweis: ak.hinweis, messung: !/Wochenkilometer|Tempo$/.test(ak.name) || /Kritisches/.test(ak.name) };
     const cfg = UEB.find((x) => x.name === name);
     if (cfg && L.hatHoehe(cfg)) {
       const punkte = L.verlaufFuer(S.rows, cfg.name).map((v) => ({ datum: v.datum, wert: Math.max(...v.saetze.map((s) => s.gewicht)), info: [satzInfo(cfg, v.saetze)] })).filter((p) => p.wert > 0);
@@ -962,10 +994,32 @@
     return liste;
   }
 
+  /** Verlauf für Laufen und Radfahren: Kurven pro Sportart (Wochenkilometer, Tempo, FTP bzw. kritisches Tempo) und Bestwerte */
+  function ausdauerListe() {
+    const ids = L.SPORT_IDS.filter((id) => L.SPORTARTEN[id].typ === 'ausdauer' && L.einstellungen().module[id]);
+    const alle = ausdauerKurvenAlle();
+    if (!alle.length) return null;
+    const liste = el('details', { class: 'karte' }, el('summary', {}, el('b', {}, 'Laufen und Radfahren (' + alle.length + ')'), ' – tippe für die Kurven'));
+    ids.forEach((id) => {
+      const kurven = alle.filter((k) => k.id === id);
+      if (!kurven.length) return;
+      const b = L.bestleistungen(S.rows, id);
+      liste.append(el('div', {}, el('div', { style: 'margin-top:10px' }, el('i', { class: 'kasten ' + AUSDAUER_KLASSE[id] }), ' ', el('b', {}, L.SPORTARTEN[id].name)),
+        b ? el('div', { class: 'leise' }, 'Längste Strecke ' + fmt(b.laengste.km) + ' km · größte Woche ' + (b.woche ? fmt(b.woche.km) + ' km' : '–') + (b.schnellste ? ' · bestes Tempo ab 15 Min. ' + L.paceText(id, b.schnellste.km, b.schnellste.min).split(' · ')[0] : '')) : null,
+        kurven.map((k) => el('button', { class: 'listenzeile', onclick: () => { ui.verlaufUebung = k.name; render(); window.scrollTo(0, 0); } },
+          el('span', {}, k.name.split(' · ')[1]), el('span', { class: 'leise' }, fmt(k.punkte[k.punkte.length - 1].wert) + ' ' + k.einheit)))));
+    });
+    liste.open = !!ui.ausdauerOffen;
+    liste.addEventListener('toggle', () => { ui.ausdauerOffen = liste.open; });
+    return liste;
+  }
+
   function uebungsDetail(name) {
     const d = kurvenDaten(name);
     const karte = el('div', { class: 'karte' },
       el('div', { class: 'zeile spreizen' }, el('h2', {}, name), el('button', { class: 'knopf leise', onclick: () => { ui.verlaufUebung = null; render(); } }, 'Zurück')));
+    if (d.farbe) karte.style.setProperty('--akzent', d.farbe);   // Laufen türkis, Radfahren violett
+    if (d.hinweis) karte.append(el('div', { class: 'leise' }, d.hinweis));
     if (!d.punkte.length) {
       karte.append(el('div', { class: 'banner gelb' }, d.cfg && d.cfg.unterstuetzt
         ? 'Für die Kurve brauche ich dein Körpergewicht. Trage es im Verlauf unter „Körperwerte“ ein.'
@@ -1028,7 +1082,8 @@
     }
     wurzel.append(kalenderKarte());
     const wr = wochenreviewKarte(); if (wr) wurzel.append(wr);
-    wurzel.append(ui.verlaufUebung ? uebungsDetail(ui.verlaufUebung) : uebungsListe());
+    if (ui.verlaufUebung) wurzel.append(uebungsDetail(ui.verlaufUebung));
+    else { wurzel.append(uebungsListe()); const au = ausdauerListe(); if (au) wurzel.append(au); }
     wurzel.append(messwertBereich(render));
 
     const gw = wochenSchnitte('Körpergewicht');
