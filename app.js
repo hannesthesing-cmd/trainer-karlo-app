@@ -1584,6 +1584,15 @@
     }, el('b', {}, icon(t[1])), t[2])));
   }
   render();
+  // Datumswechsel über Nacht: „heute“ wird nur beim Start gelesen. Kommt die App nach Mitternacht wieder nach vorn, lädt sie neu (nicht mitten in einer Eingabe).
+  const tippt = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
+  const datumPruefen = () => {
+    if (document.hidden || L.heuteIso() === heute) return;
+    if (!tippt()) location.reload();
+    else document.addEventListener('focusout', () => setTimeout(() => location.reload(), 300), { once: true });
+  };
+  document.addEventListener('visibilitychange', datumPruefen);
+  window.addEventListener('pageshow', datumPruefen);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     // Neue Version erkannt: Seite von selbst neu laden (nicht mitten in einer Eingabe), damit nicht erst der zweite Start sie zeigt
     const hatteWorker = !!navigator.serviceWorker.controller;
@@ -1591,7 +1600,6 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hatteWorker || nachladen) return;
       nachladen = true;
-      const tippt = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
       if (!tippt()) location.reload();
       else document.addEventListener('focusout', () => setTimeout(() => location.reload(), 300), { once: true });
     });
