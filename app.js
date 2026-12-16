@@ -332,7 +332,7 @@
     const SPIELE = S.spielplan[id] || [];   // Spielplan kommt aus dem Profil
     const fest = new Set(SPIELE.map((x) => x.datum));
     const eigene = S.rows.filter((r) => r.uebung === L.SPORTARTEN[id].arten.Spiel && !fest.has(r.datum))
-      .map((r) => ({ datum: r.datum, heim: null, gegner: r.notiz || '', eigen: true }));
+      .map((r) => ({ datum: r.datum, ...L.spielNotizLesen(r.notiz), eigen: true }));
     return SPIELE.concat(eigene).sort((a, b) => (a.datum < b.datum ? -1 : 1));
   }
   const spielText = (x, mitDatum) => (mitDatum ? TAGE[L.wochentag(x.datum)] + ' ' + datumMitJahr(x.datum) + ' · ' : '') +
@@ -582,7 +582,10 @@
     const dauer = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Dauer (Min.)', value: alt && alt.reps ? String(alt.reps) : '' });
     const rpeWahl = el('select', { 'aria-label': 'Anstrengung (RPE)' }, el('option', { value: '' }, 'RPE'), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
     if (alt && alt.rpe) rpeWahl.value = String(alt.rpe);
-    const gegnerFeld = id === 'volleyball' ? null : el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60, value: alt && alt.uebung === sp.arten.Spiel ? alt.notiz : '' });
+    const altSpiel = alt && alt.uebung === sp.arten.Spiel ? L.spielNotizLesen(alt.notiz) : { heim: null, gegner: '' };
+    const gegnerFeld = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60, value: altSpiel.gegner });
+    const heimWahl = el('select', { 'aria-label': 'Heim oder Auswärts' }, el('option', { value: '' }, 'unbekannt'), el('option', { value: 'heim' }, 'Heim'), el('option', { value: 'aus' }, 'Auswärts'));
+    heimWahl.value = altSpiel.heim === null ? '' : altSpiel.heim ? 'heim' : 'aus';
     const spielFehler = el('div', { class: 'banner rot', hidden: true });
     const spielKnopf = el('button', { class: 'knopf voll' }, alt ? 'Änderung speichern' : 'Speichern');
     const spielTor = torFuer(spielFehler, spielKnopf, alt ? 'Änderung speichern' : 'Speichern');
@@ -591,7 +594,7 @@
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
         el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
-      gegnerFeld ? [el('label', {}, 'Gegner (optional)'), gegnerFeld] : null,
+      ui.mArt === 'Spiel' ? [el('label', {}, 'Gegner und Heim oder Auswärts (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:2' }, gegnerFeld), el('div', { style: 'flex:1' }, heimWahl))] : null,
       el('label', {}, 'Dauer und Anstrengung (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
       el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.'),
       spielFehler, spielKnopf,
@@ -611,7 +614,7 @@
       else if (!dR.leer) { if (!Number.isInteger(dR.wert) || dR.wert < 1 || dR.wert > 300) fehlerL.push('Die Dauer muss eine ganze Zahl von 1 bis 300 Minuten sein.'); else min = dR.wert; }
       if (!spielTor(fehlerL, dp.warnung ? [dp.warnung] : [])) return;
       const d = datum.value;
-      const notiz = ui.mArt === 'Spiel' && gegnerFeld ? gegnerFeld.value.trim() : (alt && id === 'volleyball' ? alt.notiz : '');
+      const notiz = ui.mArt === 'Spiel' ? L.spielNotizBauen(heimWahl.value === '' ? null : heimWahl.value === 'heim', gegnerFeld.value) : '';
       S.rows = S.rows.filter((r) => r !== alt && !(r.datum === d && namen.includes(r.uebung)))
         .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: min, rpe: rpeWahl.value ? Number(rpeWahl.value) : null, notiz });
       ui.mEdit = null;
