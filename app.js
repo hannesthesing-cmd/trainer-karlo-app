@@ -572,37 +572,54 @@
     const kommend = alleSpiele(id).filter((x) => x.datum >= heute).slice(0, 5);
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
       el('div', { class: 'leise' }, 'Training: ' + L.einstellungen()[sp.tage].join(', ') + '.'),
-      kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, spielText(x, true))))
+      kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, el('div', { class: 'zeile spreizen' }, el('span', {}, spielText(x, true)),
+        el('span', { style: 'white-space:nowrap' },
+          el('button', { class: 'text', 'aria-label': 'Spiel bearbeiten', onclick: () => {
+            if (x.eigen) { ui.mEdit = S.rows.find((r) => r.uebung === sp.arten.Spiel && r.datum === x.datum) || null; ui.mPlan = null; }
+            else { ui.mEdit = null; ui.mPlan = { datum: x.datum }; }
+            ui.mDatum = x.datum; ui.mArt = 'Spiel'; render(); window.scrollTo(0, 0);
+          } }, 'Bearbeiten'),
+          ' ', doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
+            if (x.eigen) S.rows = S.rows.filter((r) => !(r.uebung === sp.arten.Spiel && r.datum === x.datum));
+            else S.spielplan = L.spielplanEntfernen(S.spielplan, id, x.datum);
+            ui.mEdit = null; ui.mPlan = null; speichern(); haptik('doppelt'); ui.meldung = 'Spiel am ' + datumKurz(x.datum) + ' entfernt.'; render();
+          }, { 'aria-label': 'Spiel entfernen' }))))))
         : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine Spiele eingetragen. Trage unten deine Spiele ein.')));
 
     const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || ui.mDatum; } });
     const eintraege = S.rows.filter((r) => namen.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
     const alt = ui.mEdit && S.rows.includes(ui.mEdit) && namen.includes(ui.mEdit.uebung) ? ui.mEdit : null;   // Eintrag, der gerade bearbeitet wird
     if (ui.mEdit && !alt) ui.mEdit = null;
+    const planSpiel = ui.mPlan ? (S.spielplan[id] || []).find((x) => x.datum === ui.mPlan.datum) || null : null;   // Spiel aus dem Spielplan, das gerade bearbeitet wird
+    if (ui.mPlan && !planSpiel) ui.mPlan = null;
+    if (planSpiel) ui.mArt = 'Spiel';
     const dauer = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Dauer (Min.)', value: alt && alt.reps ? String(alt.reps) : '' });
     const rpeWahl = el('select', { 'aria-label': 'Anstrengung (RPE)' }, el('option', { value: '' }, 'RPE'), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
     if (alt && alt.rpe) rpeWahl.value = String(alt.rpe);
-    const altSpiel = alt && alt.uebung === sp.arten.Spiel ? L.spielNotizLesen(alt.notiz) : { heim: null, gegner: '' };
+    const altSpiel = planSpiel ? { heim: planSpiel.heim === undefined ? null : planSpiel.heim, gegner: planSpiel.gegner || '' }
+      : alt && alt.uebung === sp.arten.Spiel ? L.spielNotizLesen(alt.notiz) : { heim: null, gegner: '' };
+    const bearbeitet = alt || planSpiel;
     const gegnerFeld = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60, value: altSpiel.gegner });
     const heimWahl = el('select', { 'aria-label': 'Heim oder Auswärts' }, el('option', { value: '' }, 'unbekannt'), el('option', { value: 'heim' }, 'Heim'), el('option', { value: 'aus' }, 'Auswärts'));
     heimWahl.value = altSpiel.heim === null ? '' : altSpiel.heim ? 'heim' : 'aus';
     const spielFehler = el('div', { class: 'banner rot', hidden: true });
-    const spielKnopf = el('button', { class: 'knopf voll' }, alt ? 'Änderung speichern' : 'Speichern');
-    const spielTor = torFuer(spielFehler, spielKnopf, alt ? 'Änderung speichern' : 'Speichern');
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, alt ? 'Eintrag bearbeiten' : 'Spiel oder Training hinzufügen'),
+    const spielKnopf = el('button', { class: 'knopf voll' }, bearbeitet ? 'Änderung speichern' : 'Speichern');
+    const spielTor = torFuer(spielFehler, spielKnopf, bearbeitet ? 'Änderung speichern' : 'Speichern');
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, planSpiel ? 'Spiel bearbeiten' : alt ? 'Eintrag bearbeiten' : 'Spiel oder Training hinzufügen'),
       el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
+      planSpiel ? el('div', { class: 'leise', style: 'margin-top:8px' }, 'Spiel aus deinem Spielplan. Neues Datum eintragen, wenn es verschoben wurde.') :
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
         el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
       el('label', {}, 'Datum'), datum,
       ui.mArt === 'Spiel' ? [el('label', {}, 'Gegner und Heim oder Auswärts (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:2' }, gegnerFeld), el('div', { style: 'flex:1' }, heimWahl))] : null,
-      el('label', {}, 'Dauer und Anstrengung (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
-      el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.'),
+      planSpiel ? null : [el('label', {}, 'Dauer und Anstrengung (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
+        el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.')],
       spielFehler, spielKnopf,
-      alt ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; render(); } }, 'Abbrechen') : null,
+      bearbeitet ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; ui.mPlan = null; render(); } }, 'Abbrechen') : null,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', ''), (r.reps || r.rpe) ? el('div', { class: 'leise' }, [r.reps ? r.reps + ' Min.' : '', r.rpe ? 'RPE ' + fmt(r.rpe) : ''].filter(Boolean).join(' · ')) : null),
         el('td', { style: 'text-align:right' },
-          el('button', { class: 'text', 'aria-label': 'Eintrag bearbeiten', onclick: () => { ui.mEdit = r; ui.mDatum = r.datum; ui.mArt = Object.keys(sp.arten).find((a) => sp.arten[a] === r.uebung) || ui.mArt; render(); window.scrollTo(0, 0); } }, 'Bearbeiten'),
+          el('button', { class: 'text', 'aria-label': 'Eintrag bearbeiten', onclick: () => { ui.mEdit = r; ui.mPlan = null; ui.mDatum = r.datum; ui.mArt = Object.keys(sp.arten).find((a) => sp.arten[a] === r.uebung) || ui.mArt; render(); window.scrollTo(0, 0); } }, 'Bearbeiten'),
           ' ', doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
             S.rows = S.rows.filter((x) => x !== r); if (ui.mEdit === r) ui.mEdit = null; speichern(); haptik('doppelt'); render();
           }, { 'aria-label': 'Eintrag entfernen' }))))) : null));
@@ -614,6 +631,10 @@
       else if (!dR.leer) { if (!Number.isInteger(dR.wert) || dR.wert < 1 || dR.wert > 300) fehlerL.push('Die Dauer muss eine ganze Zahl von 1 bis 300 Minuten sein.'); else min = dR.wert; }
       if (!spielTor(fehlerL, dp.warnung ? [dp.warnung] : [])) return;
       const d = datum.value;
+      if (planSpiel) {
+        S.spielplan = L.spielplanAendern(S.spielplan, id, planSpiel.datum, { datum: d, heim: heimWahl.value === '' ? null : heimWahl.value === 'heim', gegner: gegnerFeld.value });
+        ui.mPlan = null; speichern(); haptik('ok'); ui.meldung = 'Geändert: ' + sp.name + '-Spiel am ' + datumKurz(d); render(); return;
+      }
       const notiz = ui.mArt === 'Spiel' ? L.spielNotizBauen(heimWahl.value === '' ? null : heimWahl.value === 'heim', gegnerFeld.value) : '';
       S.rows = S.rows.filter((r) => r !== alt && !(r.datum === d && namen.includes(r.uebung)))
         .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: min, rpe: rpeWahl.value ? Number(rpeWahl.value) : null, notiz });

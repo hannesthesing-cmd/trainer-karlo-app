@@ -1077,6 +1077,16 @@
     const v = heim === true ? '[Heim]' : heim === false ? '[Auswärts]' : '';
     return v + (v && g ? ' ' : '') + g;
   }
+  /* Spielplan aus dem Profil: ein Spiel ändern (z. B. verschoben) oder entfernen (fällt aus). Gibt einen neuen Spielplan zurück, der alte bleibt unverändert.
+     spielplan = { volleyball: [{ datum, heim, gegner }] }, id = Sportart, datum = bisheriges Datum, neu = { datum, heim, gegner } */
+  function spielplanAendern(spielplan, id, datum, neu) {
+    const liste = ((spielplan || {})[id] || []).map((x) => (x.datum === datum
+      ? { datum: neu.datum, heim: neu.heim === true ? true : neu.heim === false ? false : null, gegner: String(neu.gegner || '').trim().slice(0, 60) } : x));
+    return { ...(spielplan || {}), [id]: liste.sort((a, b) => (a.datum < b.datum ? -1 : 1)) };
+  }
+  function spielplanEntfernen(spielplan, id, datum) {
+    return { ...(spielplan || {}), [id]: ((spielplan || {})[id] || []).filter((x) => x.datum !== datum) };
+  }
   /** Dauer und Strecke, die sich aus den Intervallen allein ergeben (ohne Ein- und Auslaufen). -> { min, km } (je null, wenn das Tempo fehlt) */
   function intervallSumme(id, iv) {
     if (!iv || !Number.isInteger(iv.anzahl) || iv.anzahl < 1 || !isFinite(iv.laenge) || iv.laenge <= 0) return { min: null, km: null };
@@ -1753,7 +1763,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt, wiegenHinweis,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
