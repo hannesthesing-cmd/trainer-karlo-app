@@ -34,7 +34,11 @@
     fussball: { name: 'Fußball', typ: 'mannschaft', arten: { Training: 'Fußball-Training', Spiel: 'Fußball-Spiel' }, tage: 'fussballTage', farbe: '#e87aa8' },
     laufen: { name: 'Laufen', typ: 'ausdauer', uebung: 'Laufen', tage: 'laufTage', farbe: '#5fc4d0' },
     radfahren: { name: 'Radfahren', typ: 'ausdauer', uebung: 'Radfahren', tage: 'radTage', farbe: '#b58cf0' },
+    // Reiten: Training wie Volleyball, statt Spielen gibt es Turniere (ohne Gegner und Heim/Auswärts). Intern bleibt die Art „Spiel“.
+    reiten: { name: 'Reiten', typ: 'mannschaft', arten: { Training: 'Reiten-Training', Spiel: 'Reiten-Turnier' }, tage: 'reitTage', farbe: '#b5d44a', spielWort: 'Turnier', turnier: true },
   };
+  /** „Spiel“ oder „Turnier“, je nach Sportart */
+  const spielWort = (id) => (SPORTARTEN[id] && SPORTARTEN[id].spielWort) || 'Spiel';
   // Jede Sportart hat ihre eigene Akzentfarbe (Orange gehört der App und dem Krafttraining); Laufen und Rad wie --laufen und --rad in index.html
   const SPORT_IDS = Object.keys(SPORTARTEN);
   const SAMMEL_AB = 4; // ab so vielen aktiven Sportarten (Kraft zählt mit) gibt es einen Sammel-Reiter „Sport“
@@ -44,8 +48,8 @@
       beinTag = schwerer Beintag ('' = keiner). Die Tage sind nur Vorschläge, solange eine Sportart ausgeschaltet ist. */
   function standardEinstellungen() {
     return {
-      module: { kraft: false, volleyball: false, fussball: false, laufen: false, radfahren: false },
-      kraftTage: ['Mo', 'Mi', 'Fr'], volleyTage: ['Di', 'Do'], fussballTage: ['Di', 'Do'], laufTage: ['Sa'], radTage: ['So'],
+      module: { kraft: false, volleyball: false, fussball: false, laufen: false, radfahren: false, reiten: false },
+      kraftTage: ['Mo', 'Mi', 'Fr'], volleyTage: ['Di', 'Do'], fussballTage: ['Di', 'Do'], reitTage: ['Sa'], laufTage: ['Sa'], radTage: ['So'],
       beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {}, wiegenErinnerung: true,
     };
   }
@@ -83,6 +87,7 @@
       kraftTage: tageListe(x.kraftTage, d.kraftTage),
       volleyTage: tageListe(x.volleyTage, d.volleyTage),
       fussballTage: tageListe(x.fussballTage, d.fussballTage),
+      reitTage: tageListe(x.reitTage, d.reitTage),
       laufTage: optional(x.laufTage, d.laufTage),
       radTage: optional(x.radTage, d.radTage),
       beinTag: x.beinTag === '' || WOCHENTAGE.includes(x.beinTag) ? x.beinTag : d.beinTag,
@@ -413,7 +418,7 @@
       const e = daten.einstellungen;
       if (!e || typeof e !== 'object' || Array.isArray(e)) f('Einstellungen: muss ein Eintrag mit Feldern sein.');
       else {
-        ['kraftTage', 'volleyTage', 'fussballTage', 'laufTage', 'radTage'].forEach((k) => {
+        ['kraftTage', 'volleyTage', 'fussballTage', 'reitTage', 'laufTage', 'radTage'].forEach((k) => {
           if (k in e && !(Array.isArray(e[k]) && e[k].every((t) => WOCHENTAGE.includes(t)))) f('Einstellungen: „' + k + '“ darf nur Mo, Di, Mi, Do, Fr, Sa, So enthalten.');
         });
         if (e.module !== undefined && (typeof e.module !== 'object' || Object.values(e.module).some((v) => typeof v !== 'boolean'))) f('Einstellungen: „module“ braucht true oder false pro Sportart.');
@@ -447,17 +452,17 @@
       else {
         profil.spielplan = {};
         Object.keys(sp).forEach((id) => {
-          if (!SPORTARTEN[id] || SPORTARTEN[id].typ !== 'mannschaft') { f('Spielplan: „' + id + '“ ist keine Mannschaftssportart (volleyball oder fussball).'); return; }
+          if (!SPORTARTEN[id] || SPORTARTEN[id].typ !== 'mannschaft') { f('Spielplan: „' + id + '“ ist keine Mannschaftssportart (volleyball, fussball oder reiten).'); return; }
           if (!Array.isArray(sp[id])) { f('Spielplan ' + SPORTARTEN[id].name + ': muss eine Liste sein.'); return; }
           const liste = [];
           sp[id].forEach((x, i) => {
-            const nr = 'Spielplan ' + SPORTARTEN[id].name + ' Eintrag ' + (i + 1) + ': ';
+            const nr = (SPORTARTEN[id].turnier ? 'Turnierplan ' : 'Spielplan ') + SPORTARTEN[id].name + ' Eintrag ' + (i + 1) + ': ';
             if (!x || !istDatum(x.datum)) f(nr + '„datum“ muss JJJJ-MM-TT sein.');
             else if (x.heim !== undefined && x.heim !== null && typeof x.heim !== 'boolean') f(nr + '„heim“ muss true, false oder null sein.');
-            else liste.push({ datum: x.datum, heim: x.heim === undefined ? null : x.heim, gegner: typeof x.gegner === 'string' ? x.gegner.trim().slice(0, 60) : '' });
+            else liste.push({ datum: x.datum, heim: x.heim === undefined || SPORTARTEN[id].turnier ? null : x.heim, gegner: typeof x.gegner === 'string' ? x.gegner.trim().slice(0, 60) : '' });
           });
           profil.spielplan[id] = liste.sort((a, b) => (a.datum < b.datum ? -1 : 1));
-          vorschau.push('Spielplan ' + SPORTARTEN[id].name + ': ' + liste.length + (liste.length === 1 ? ' Spiel' : ' Spiele'));
+          vorschau.push('Spielplan ' + SPORTARTEN[id].name + ': ' + liste.length + (SPORTARTEN[id].turnier ? (liste.length === 1 ? ' Turnier' : ' Turniere') : (liste.length === 1 ? ' Spiel' : ' Spiele')));
         });
       }
     }
@@ -555,7 +560,7 @@
     };
     const beinIdx = eff.beinTag ? WOCHENTAGE.indexOf(eff.beinTag) : -1;
     const spielTage = new Set(Object.values(spielplan || {}).flatMap((l) => (Array.isArray(l) ? l.map((x) => x.datum) : [])));
-    const mannschaftTage = ['volleyball', 'fussball'].filter((m) => eff.module[m]).flatMap((m) => eff[SPORTARTEN[m].tage] || []);
+    const mannschaftTage = SPORT_IDS.filter((m) => SPORTARTEN[m].typ === 'mannschaft' && eff.module[m]).flatMap((m) => eff[SPORTARTEN[m].tage] || []);
     const amKrafttag = []; const vorBein = []; const mitMannschaft = []; const vorSpiel = []; const proTag = {};
     ids.forEach((id) => plaene[id].wochen.forEach((w, wi) => {
       const mo = addTage(montag(plaene[id].start), 7 * wi);
@@ -673,9 +678,10 @@
     };
     return 'Du bist mein Trainer und richtest meine Trainings-App für mich ein. Führe mich Schritt für Schritt durch ein kurzes Interview und erstelle am Ende eine Profil-Datei (JSON), die ich in die App einfüge.\n\n' +
       'ABLAUF (stelle immer nur einen Block Fragen, warte auf meine Antwort, erkläre kurz):\n\n' +
-      '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Laufen, Radfahren.\n\n' +
+      '1. SPORTARTEN: Frage mich: „Welchen Sport machst du?“ Lass mich ankreuzen (mehrere möglich): Krafttraining, Fußball, Volleyball, Reiten, Laufen, Radfahren.\n\n' +
       '2. Zu jeder gewählten Sportart:\n' +
       '- Fußball und Volleyball: An welchen Tagen ist Mannschaftstraining? Wann sind die Spieltage? Das Spielplan-Datum (und ob Heim oder Auswärts, Gegner) ist optional, ich kann auch „überspringen“ sagen und die Spiele später in der App eintragen.\n' +
+      '- Reiten: An welchen Tagen reite ich? Gibt es Turniere (Datum, Name oder Ort)? Das ist optional, ich kann auch „überspringen“ sagen und die Turniere später in der App eintragen.\n' +
       '- Laufen und Radfahren (je Sportart einzeln): Was ist mein Ziel (z. B. Grundlagenausdauer, ein Rennen oder Lauf mit Datum und Strecke, Abnehmen, höhere FTP beim Rad bzw. höhere Critical Power oder mehr Tempo beim Laufen)? Habe ich einen Leistungsmesser, und kenne ich meine FTP (Rad) bzw. Critical Power oder mein kritisches Tempo (Laufen)? Wenn nicht: Plane in Woche 1 einen Test ein oder arbeite mit der Anstrengung (RPE). Wie viel Erfahrung habe ich, wie viele Stunden pro Woche und an welchen Tagen kann ich trainieren, ab welchem Montag soll der Plan starten und wie viele Wochen soll er dauern (1 bis 52, meist 8 bis 16)? Will ich nur ungefähre Tage und keinen ausführlichen Plan, lass den Plan dieser Sportart weg.\n' +
       '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen; fasse sie kurz als Liste „einschraenkungen“ zusammen, sonst leere Liste)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
       '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
@@ -684,12 +690,12 @@
       'ZUM SCHLUSS: Antworte NUR mit dem vollständigen JSON (von { bis }), ohne Erklärung davor oder danach.\n\n' +
       'REGELN FÜR DAS JSON:\n' +
       '- Oberste Felder: version (immer 2), einstellungen, plan, spielplan (optional), ernaehrung (optional), koerperwerte (optional), einschraenkungen (optional: Liste mit höchstens 6 kurzen Texten, z. B. ["Knie: Landungen vorsichtig steigern"], nur wenn ich Beschwerden genannt habe), ausdauerplan (optional, nur wenn ich einen ausführlichen Lauf- oder Radplan wollte).\n' +
-      '- einstellungen.module: true/false für kraft, volleyball, fussball, laufen, radfahren.\n' +
-      '- einstellungen.kraftTage, volleyTage, fussballTage, laufTage, radTage: Listen mit Mo, Di, Mi, Do, Fr, Sa, So (laufTage und radTage dürfen leer sein).\n' +
+      '- einstellungen.module: true/false für kraft, volleyball, fussball, reiten, laufen, radfahren.\n' +
+      '- einstellungen.kraftTage, volleyTage, fussballTage, reitTage, laufTage, radTage: Listen mit Mo, Di, Mi, Do, Fr, Sa, So (laufTage und radTage dürfen leer sein).\n' +
       '- einstellungen.beinTag: Wochentag des schweren Beintrainings oder "" (keiner). Lass start und deloadAlle weg, außer ich wünsche es anders.\n' +
       '- plan: Liste der Übungen. Jede Übung hat genau: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt). tag ist einer meiner Krafttage. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min nicht größer als wdh_max. schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null bei Körpergewichtsübungen. unterstuetzt: true nur für Übungen an einer Hilfsmaschine. Jeder Name nur einmal, Reihenfolge = Reihenfolge im Training, pro Tag etwa 4 bis 8 Übungen. Ohne Krafttraining: "plan": [].\n' +
       '- ausdauerplan: { "radfahren": { … }, "laufen": { … } } (nur die Sportarten, für die ich einen Plan wollte). Jeder Eintrag hat: referenz ("ftp" nur beim Rad, "cp" oder "rpe"), ziel (kurzer Text), optional wettkampf { name, datum (JJJJ-MM-TT), km (optional), wunschzeit (optional, z. B. "1:55:00") } wenn ich auf einen Wettkampf hintrainiere (der Plan endet dann am Wettkampfdatum, höchstens 52 Wochen, vorher eine ruhige Woche vom Typ "deload"), start (Montag, JJJJ-MM-TT), wochen. Jede Woche: name (optional), typ ("aufbau", "deload" oder "test"), einheiten (Liste, höchstens 7, eine pro Tag, darf leer sein). Jede Einheit: tag, typ ("Locker", "Intervall", "Lang" oder "Test"), min (Gesamtdauer in Minuten, ganze Zahl 10 bis 600), optional prozent [von, bis] (30 bis 200, Prozent von FTP bzw. Critical Power, nur wenn referenz nicht "rpe" ist), optional rpe [von, bis] (1 bis 10), optional intervalle { "anzahl", "arbeitMin", "pauseMin" } (muss in die Gesamtdauer passen), optional hinweis (Text bis 200 Zeichen). Gib Prozentwerte statt Watt an, die App rechnet mit meinem aktuellen Testwert um. Richtwerte: Rad locker 56–75 %, Schwelle 91–105 % der FTP; Laufen locker 65–80 %, Intervall 100–115 % der Critical Power. Steigere die Wochenminuten höchstens um etwa 10 %, höchstens 2 bis 3 harte Einheiten pro Woche, ca. 80 % locker. Die Tage in den Einheiten legen die Ausdauer-Tage fest; setze radTage und laufTage in den einstellungen passend dazu.\n' +
-      '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele genannt habe.\n' +
+      '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". Für Reiten: "reiten": [ { "datum": "JJJJ-MM-TT", "gegner": "Name oder Ort des Turniers" } ] (ohne heim). heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele oder Turniere genannt habe.\n' +
       '- ernaehrung: { "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
       '- ernaehrung.tipps (optional): 4 bis 6 kurze Tipps (je höchstens 240 Zeichen), die zu meinen Sportarten und Trainingstagen passen, z. B. Essen vor und nach dem Training, vor dem schweren Beintag, vor Spielen, Protein, Trinken. Keine Tipps zu Alltag, Beruf oder Uhrzeiten.\n' +
       '- ernaehrung.mahlzeiten (optional): 3 bis 5 Beispiel-Mahlzeiten { "name", "zeit", "beispiel", "anteil" } mit zeit relativ zum Training (z. B. „60–90 Min. vorher“), ohne Uhrzeiten. anteil ist der Prozentanteil an der Tagesmenge, die Anteile ergeben zusammen etwa 100.\n' +
@@ -1014,6 +1020,7 @@
     if (beinMorgen) return { titel: 'Locker, ohne Beine', text: 'Morgen ist der schwere Beintag. Mach 15 bis 20 Minuten Rumpf und Oberkörper (Dead Bug, Seitstütz, Liegestütz-Plus, Y-T-W in Bauchlage), 2 Sätze, nicht bis zur Erschöpfung. Keine Sprünge, keine Beine.' };
     if (E.module.radfahren) return { titel: 'Lockere Ausdauer', text: 'Radfahren, 30 bis 40 Minuten locker (RPE 4 bis 5, du kannst dich dabei unterhalten). Schont das Knie mehr als Laufen. Trag es danach im Reiter Radfahren ein.' };
     if (E.module.laufen) return { titel: 'Lockere Ausdauer', text: 'Laufen, 25 bis 35 Minuten locker (RPE 4 bis 5, du kannst dich dabei unterhalten), nur schmerzfrei. Trag es danach im Reiter Laufen ein.' };
+    if (SPORTARTEN[id] && SPORTARTEN[id].turnier) return { titel: 'Kräftigung ohne Geräte', text: '20 bis 30 Minuten zu Hause: Rumpf, Hüfte und Beine (Dead Bug, Seitstütz, einbeinige Hüftbrücke), 2 Sätze, dazu 10 Minuten Mobilisieren. Keine Sprünge, nur so tief, wie es schmerzfrei bleibt.' };
     return { titel: 'Kräftigung ohne Geräte', text: '20 bis 30 Minuten zu Hause: Rumpf, Knie und Beine, Oberkörper und Rücken aus den Karten „Warm-up und Kräftigung“ weiter unten (2 Sätze), dazu 10 Minuten Mobilisieren. Keine Sprünge, nur so tief, wie es schmerzfrei bleibt.' };
   }
 
@@ -1658,12 +1665,13 @@
   const grundumsatz = (p) => 10 * p.gewicht + 6.25 * p.groesse - 5 * p.alter + 5;
 
   /** Durchschnittlicher Mehrbedarf je Einheit: (MET − 1) × kg × Stunden. MET = Anstrengung gegenüber Ruhe (Richtwerte aus Tabellen,
-      kein Messwert): Krafttraining 5, Volleyball-Training 4, Fußball-Training 7. Spiele zählen nicht mit.
+      kein Messwert): Krafttraining 5, Volleyball-Training 4, Fußball-Training 7, Reiten-Training 4 (Schritt und Trab). Spiele zählen nicht mit.
       Laufen und Radfahren stehen nicht hier: Sie werden aus dem Log berechnet (ausdauerZuschlag). */
   const TRAININGSLAST = {
     kraft: { met: 5, stunden: 1, tage: 'kraftTage' },
     volleyball: { met: 4, stunden: 1.5, tage: 'volleyTage' },
     fussball: { met: 7, stunden: 1.5, tage: 'fussballTage' },
+    reiten: { met: 4, stunden: 1.5, tage: 'reitTage' },
   };
 
   /** Durchschnittlicher Mehrbedarf pro Tag (kcal) aus den eingeschalteten Sportarten und ihren Trainingstagen */
@@ -1763,7 +1771,7 @@
   return {
     haptikMuster,
     ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, spielWort, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt, wiegenHinweis,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,

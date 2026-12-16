@@ -15,6 +15,7 @@
     fussball: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.500 2.500-1.300 4H9.800l-1.300-4zM12 3v5M15.500 10.500l5-1.500M14.200 14.500l3 4M9.800 14.500l-3 4M8.500 10.500l-5-1.500"/>',
     laufen: '<circle cx="14.500" cy="4.500" r="1.800"/><path d="M12 8l-3 3 3 2.500V19M12 8l3.500 2 2.500-1M9 11l-3.500 4M12 13.500l3.500 2 1.500 4.500"/>',
     radfahren: '<circle cx="6" cy="16" r="3.500"/><circle cx="18" cy="16" r="3.500"/><path d="M6 16l4-7h5l3 7M10 9l3.500 7M8.500 6.500H11"/>',
+    reiten: '<path d="M6 20V10a6 6 0 0 1 12 0v10M6 20h3.500M14.500 20H18M6.500 13.500h1.500M16 13.500h1.500M7 17h1.500M15.500 17H17"/>',
     sport: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/>',
     einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     volleyball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c2 3 2.5 6.5 0 9-2.5 2.5-6.5 3-9 2M12 12c3.5-1 6.5 0 9 3M12 12c-1 4-3 6.5-6 8"/>',
@@ -116,7 +117,7 @@
   const heute = L.heuteIso();
   // Krafttage kommen aus den Einstellungen (Standard Mo, Mi, Do); Volleyball-Tage ebenso (Standard Di, Fr)
   const kraftWT = () => L.kraftTageIdx();
-  const spiele = () => ['volleyball', 'fussball'].filter((id) => L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
+  const spiele = () => L.SPORT_IDS.filter((id) => L.SPORTARTEN[id].typ === 'mannschaft' && L.einstellungen().module[id]).flatMap((id) => S.spielplan[id] || []);
   const naechsterKrafttag = (d) => { const t = kraftWT(); if (!t.length) return d; while (!t.includes(L.wochentag(d))) d = L.addTage(d, 1); return d; };
   const ersterReiter = () => L.reiterIds()[0];
   const ui = { planModus: false, uebEdit: null, tab: ersterReiter(), datum: naechsterKrafttag(heute), offen: {}, auf: {}, alt: {}, meldung: '', planText: '', planPruefung: null, planOffen: false, monat: heute.slice(0, 7), verlaufUebung: null, zeitraum: { modus: 'alles', ref: null }, uebungenOffen: false, mArt: 'Training', sport: null, planNeu: {}, planVersatz: {}, ausdauerEdit: {}, ausdauerAlle: {}, ausfall: null };
@@ -490,7 +491,7 @@
     return wurzel;
   }
 
-  // ---------- Mannschaftssport (Volleyball, Fußball) ----------
+  // ---------- Mannschaftssport (Volleyball, Fußball, Reiten) ----------
   const WARMUPS = {
     volleyball: () => window.WARMUP_PHASEN || [], fussball: () => window.WARMUP_FUSSBALL || [],
     laufen: () => window.WARMUP_LAUFEN || [], radfahren: () => window.WARMUP_RADFAHREN || [] };
@@ -569,16 +570,17 @@
 
     trainingKarten(id).forEach((k) => wurzel.append(k));
 
+    const sw = L.spielWort(id); const swn = sw === 'Turnier' ? 'Turniere' : 'Spiele';   // „Spiel“ oder „Turnier“
     const kommend = alleSpiele(id).filter((x) => x.datum >= heute).slice(0, 5);
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste Spiele'),
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Nächste ' + swn),
       el('div', { class: 'leise' }, 'Training: ' + L.einstellungen()[sp.tage].join(', ') + '.'),
       kommend.length ? el('ul', { class: 'einfach' }, kommend.map((x) => el('li', {}, el('div', { class: 'zeile spreizen' }, el('span', {}, spielText(x, true)),
-        el('button', { class: 'text', style: 'white-space:nowrap', 'aria-label': 'Spiel bearbeiten', onclick: () => {
+        el('button', { class: 'text', style: 'white-space:nowrap', 'aria-label': sw + ' bearbeiten', onclick: () => {
           if (x.eigen) { ui.mEdit = S.rows.find((r) => r.uebung === sp.arten.Spiel && r.datum === x.datum) || null; ui.mPlan = null; }
           else { ui.mEdit = null; ui.mPlan = { datum: x.datum }; }
           ui.mDatum = x.datum; ui.mArt = 'Spiel'; render(); window.scrollTo(0, 0);
         } }, 'Bearbeiten')))))
-        : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine Spiele eingetragen. Trage unten deine Spiele ein.')));
+        : el('div', { class: 'leise' }, id === 'volleyball' ? 'Keine weiteren Spiele im Spielplan.' : 'Noch keine ' + swn + ' eingetragen. Trage unten deine ' + swn + ' ein.')));
 
     const datum = el('input', { type: 'date', value: ui.mDatum, onchange: () => { ui.mDatum = datum.value || ui.mDatum; } });
     const eintraege = S.rows.filter((r) => namen.includes(r.uebung)).sort((a, b) => (a.datum < b.datum ? 1 : -1)).slice(0, 5);
@@ -593,30 +595,31 @@
     const altSpiel = planSpiel ? { heim: planSpiel.heim === undefined ? null : planSpiel.heim, gegner: planSpiel.gegner || '' }
       : alt && alt.uebung === sp.arten.Spiel ? L.spielNotizLesen(alt.notiz) : { heim: null, gegner: '' };
     const bearbeitet = alt || planSpiel;
-    const gegnerFeld = el('input', { type: 'text', placeholder: 'z. B. SV Beispiel', maxlength: 60, value: altSpiel.gegner });
+    const gegnerFeld = el('input', { type: 'text', placeholder: sp.turnier ? 'z. B. Springturnier Lengerich' : 'z. B. SV Beispiel', maxlength: 60, value: altSpiel.gegner });
     const heimWahl = el('select', { 'aria-label': 'Heim oder Auswärts' }, el('option', { value: '' }, 'unbekannt'), el('option', { value: 'heim' }, 'Heim'), el('option', { value: 'aus' }, 'Auswärts'));
     heimWahl.value = altSpiel.heim === null ? '' : altSpiel.heim ? 'heim' : 'aus';
     const spielFehler = el('div', { class: 'banner rot', hidden: true });
     const spielKnopf = el('button', { class: 'knopf voll' }, bearbeitet ? 'Änderung speichern' : 'Speichern');
     const spielTor = torFuer(spielFehler, spielKnopf, bearbeitet ? 'Änderung speichern' : 'Speichern');
-    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, planSpiel ? 'Spiel bearbeiten' : alt ? 'Eintrag bearbeiten' : 'Spiel oder Training hinzufügen'),
-      el('div', { class: 'leise' }, 'Zusätzliche Spiele (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
-      planSpiel ? el('div', { class: 'leise', style: 'margin-top:8px' }, 'Spiel aus deinem Spielplan. Neues Datum eintragen, wenn es verschoben wurde.') :
+    wurzel.append(el('div', { class: 'karte' }, el('h2', {}, planSpiel ? sw + ' bearbeiten' : alt ? 'Eintrag bearbeiten' : sw + ' oder Training hinzufügen'),
+      el('div', { class: 'leise' }, 'Zusätzliche ' + swn + ' (auch in der Zukunft) und ausgefallene oder zusätzliche Trainings. Sie erscheinen im Kalender.'),
+      planSpiel ? el('div', { class: 'leise', style: 'margin-top:8px' }, sw + ' aus deinem ' + (sw === 'Turnier' ? 'Turnierplan' : 'Spielplan') + '. Neues Datum eintragen, wenn es verschoben wurde.') :
       el('div', { class: 'zeile', style: 'margin-top:8px' }, Object.keys(sp.arten).map((a) =>
-        el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a))),
+        el('button', { class: 'knopf' + (ui.mArt === a ? '' : ' leise'), style: 'flex:1', onclick: () => { ui.mArt = a; render(); } }, a === 'Spiel' ? sw : a))),
       el('label', {}, 'Datum'), datum,
-      ui.mArt === 'Spiel' ? [el('label', {}, 'Gegner und Heim oder Auswärts (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:2' }, gegnerFeld), el('div', { style: 'flex:1' }, heimWahl))] : null,
+      ui.mArt === 'Spiel' ? (sp.turnier ? [el('label', {}, 'Name oder Ort des Turniers (optional)'), gegnerFeld]
+        : [el('label', {}, 'Gegner und Heim oder Auswärts (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:2' }, gegnerFeld), el('div', { style: 'flex:1' }, heimWahl))]) : null,
       planSpiel ? null : [el('label', {}, 'Dauer und Anstrengung (optional)'), el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, dauer), el('div', { style: 'flex:1' }, rpeWahl)),
-        el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein Spiel oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.')],
+        el('div', { class: 'leise' }, 'Damit siehst du, wie hart ein ' + sw + ' oder Training war. RPE: 2 = sehr leicht, 10 = alles gegeben.')],
       spielFehler, spielKnopf,
       bearbeitet ? el('button', { class: 'knopf leise voll', style: 'margin-top:8px', onclick: () => { ui.mEdit = null; ui.mPlan = null; render(); } }, 'Abbrechen') : null,
       planSpiel || (alt && alt.uebung === sp.arten.Spiel)
-        ? doppeltipp('knopf rot voll', 'Spiel löschen', 'Wirklich löschen? Nochmal tippen', () => {
+        ? doppeltipp('knopf rot voll', sw + ' löschen', 'Wirklich löschen? Nochmal tippen', () => {
           const d0 = planSpiel ? planSpiel.datum : alt.datum;
           if (planSpiel) S.spielplan = L.spielplanEntfernen(S.spielplan, id, d0);
           else S.rows = S.rows.filter((r) => r !== alt);
-          ui.mEdit = null; ui.mPlan = null; speichern(); haptik('doppelt'); ui.meldung = 'Spiel am ' + datumKurz(d0) + ' gelöscht.'; render();
-        }, { style: 'margin-top:8px', 'aria-label': 'Spiel löschen' }) : null,
+          ui.mEdit = null; ui.mPlan = null; speichern(); haptik('doppelt'); ui.meldung = sw + ' am ' + datumKurz(d0) + ' gelöscht.'; render();
+        }, { style: 'margin-top:8px', 'aria-label': sw + ' löschen' }) : null,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', ''), (r.reps || r.rpe) ? el('div', { class: 'leise' }, [r.reps ? r.reps + ' Min.' : '', r.rpe ? 'RPE ' + fmt(r.rpe) : ''].filter(Boolean).join(' · ')) : null),
         el('td', { style: 'text-align:right' },
@@ -634,13 +637,13 @@
       const d = datum.value;
       if (planSpiel) {
         S.spielplan = L.spielplanAendern(S.spielplan, id, planSpiel.datum, { datum: d, heim: heimWahl.value === '' ? null : heimWahl.value === 'heim', gegner: gegnerFeld.value });
-        ui.mPlan = null; speichern(); haptik('ok'); ui.meldung = 'Geändert: ' + sp.name + '-Spiel am ' + datumKurz(d); render(); return;
+        ui.mPlan = null; speichern(); haptik('ok'); ui.meldung = 'Geändert: ' + sp.name + '-' + sw + ' am ' + datumKurz(d); render(); return;
       }
       const notiz = ui.mArt === 'Spiel' ? L.spielNotizBauen(heimWahl.value === '' ? null : heimWahl.value === 'heim', gegnerFeld.value) : '';
       S.rows = S.rows.filter((r) => r !== alt && !(r.datum === d && namen.includes(r.uebung)))
         .concat({ datum: d, uebung: sp.arten[ui.mArt], satz: 1, gewicht: 0, reps: min, rpe: rpeWahl.value ? Number(rpeWahl.value) : null, notiz });
       ui.mEdit = null;
-      speichern(); haptik('ok'); ui.meldung = (alt ? 'Geändert: ' : 'Gespeichert: ') + sp.name + '-' + ui.mArt + ' am ' + datumKurz(d); render();
+      speichern(); haptik('ok'); ui.meldung = (alt ? 'Geändert: ' : 'Gespeichert: ') + sp.name + '-' + (ui.mArt === 'Spiel' ? sw : ui.mArt) + ' am ' + datumKurz(d); render();
     });
 
     warmupKarten(id).forEach((k) => wurzel.append(k));
@@ -1156,7 +1159,7 @@
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
         kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten offen' }), 'Kraft steht an') : null,
-        L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
+        L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), [...new Set(L.SPORT_IDS.filter((i) => L.SPORTARTEN[i].typ === 'mannschaft' && L.einstellungen().module[i]).map(L.spielWort))].join(' / ') || 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
         L.einstellungen().module.laufen && L.einstellungen().laufTage.length ? el('span', {}, el('i', { class: 'kasten laufen' }), 'Laufen geplant') : null,
         L.einstellungen().module.radfahren && L.einstellungen().radTage.length ? el('span', {}, el('i', { class: 'kasten rad' }), 'Rad geplant') : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag'),
@@ -1558,7 +1561,7 @@
       const sp = L.SPORTARTEN[id]; const mann = sp.typ === 'mannschaft';
       wurzel.append(el('div', { class: 'karte', style: '--akzent:' + sp.farbe }, el('h2', {}, mann ? sp.name + '-Training' : sp.name + ' (geplante Tage)'),   // Tage in der Farbe der Sportart
         tagWahl(e[sp.tage], (neu) => aendern({ [sp.tage]: neu }), !mann),
-        el('div', { class: 'leise' }, mann ? 'An diesen Tagen zeigt der Kalender Training. Spiele trägst du im Reiter ein.'
+        el('div', { class: 'leise' }, mann ? 'An diesen Tagen zeigt der Kalender Training. ' + (sp.turnier ? 'Turniere' : 'Spiele') + ' trägst du im Reiter ein.'
           : 'Optional. Geplante Tage erscheinen im Kalender, und vor dem Beintag gibt es einen Hinweis. Einheiten trägst du im Reiter ein.')));
     });
 
