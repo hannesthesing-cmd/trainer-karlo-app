@@ -1531,7 +1531,8 @@
       el('div', { class: 'leise' }, 'Schalte ein, was du trainierst. Reiter, Kalender und Wochenrhythmus richten sich danach. Verlauf und Ernährung sind immer da.'));
     const e = L.einstellungen();
     const aendern = (neu) => { S.einstellungen = L.einstellungenBereinigen({ ...e, ...neu }); L.setzeEinstellungen(S.einstellungen); speichern(); ui.datum = naechsterKrafttag(ui.datum); render(); };
-    const schalter = (text, an, onchange) => el('label', { class: 'schalter' }, el('input', { type: 'checkbox', checked: an, onchange: (ev) => onchange(ev.target.checked) }), text);
+    const schalter = (text, an, onchange, farbe) => el('label', { class: 'schalter', style: farbe ? '--c:' + farbe : null },
+      el('span', {}, text), el('span', { class: 'sw-box' }, el('input', { type: 'checkbox', role: 'switch', checked: an, onchange: (ev) => onchange(ev.target.checked) }), el('span', { class: 'sw' })));
     const tagWahl = (aktiv, onwahl, leerOk) => el('div', { class: 'chips' }, TAGE.map((t) => el('button', {
       class: 'chip' + (aktiv.includes(t) ? ' aktiv' : ''), 'aria-pressed': aktiv.includes(t) ? 'true' : 'false',
       onclick: () => { const neu = aktiv.includes(t) ? aktiv.filter((x) => x !== t) : aktiv.concat(t); if (neu.length || leerOk) onwahl(neu); },
@@ -1539,7 +1540,7 @@
 
     const ARTEN = [['kraft', 'Krafttraining']].concat(L.SPORT_IDS.map((id) => [id, L.SPORTARTEN[id].name]));
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Sportarten'),
-      ARTEN.map(([k, name]) => schalter(name, e.module[k], (v) => aendern({ module: { ...e.module, [k]: v } }))),
+      ARTEN.map(([k, name]) => schalter(name, e.module[k], (v) => aendern({ module: { ...e.module, [k]: v } }), k === 'kraft' ? null : L.SPORTARTEN[k].farbe)),
       el('div', { class: 'leise' }, 'Aus bedeutet: die Sportart verschwindet aus der Leiste und dem Kalender. Deine Einträge bleiben erhalten. Bis zu 3 Sportarten (Kraft zählt mit) haben einen eigenen Reiter, ab 4 gibt es den Sammel-Reiter „Sport“.')));
 
     if (e.module.kraft) {
