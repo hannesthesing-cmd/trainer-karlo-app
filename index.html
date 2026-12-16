@@ -87,6 +87,8 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag.rot { background: var(--rot-bg); color: var(--rot); font-weight: 700; }
 .tag.blau { background: var(--spiel-bg); color: var(--spiel); font-weight: 700; }
 .tag.training { background: var(--training-bg); color: var(--text); }
+.tag.sport { color: var(--text); }   /* Hintergrund kommt aus der Sportfarbe (inline) */
+.tag.sport.spiel { font-weight: 700; box-shadow: inset 0 0 0 2px var(--sportfarbe); }
 .tag.offen { background: var(--grau-bg); color: var(--text); border-color: #4a4d55; font-weight: 700; }
 .tag.laufen { background: var(--laufen-bg); color: var(--laufen); }
 .tag.rad { background: var(--rad-bg); color: var(--rad); }
@@ -94,7 +96,7 @@ button.text { background: none; border: 0; color: var(--akzent); padding: 6px 0;
 .tag .punkte { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
 .punkt { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
 .punkt.laufen { background: var(--laufen); } .punkt.rad { background: var(--rad); }
-.punkt.leer { background: transparent; } .punkt.leer.laufen { border: 1.5px solid var(--laufen); } .punkt.leer.rad { border: 1.5px solid var(--rad); }   /* Ring = geplant */
+.punkt.leer { background: transparent; border: 1.5px solid currentColor; } .punkt.leer.laufen { border: 1.5px solid var(--laufen); } .punkt.leer.rad { border: 1.5px solid var(--rad); }   /* Ring = geplant */
 .karte.uebung.laufen { border-left: 4px solid var(--laufen); } .karte.uebung.rad { border-left: 4px solid var(--rad); }
 .karte.uebung.fertig.laufen, .karte.uebung.fertig.rad { border-left-width: 4px; }
 .tag.heute { outline: 2px solid var(--akzent); outline-offset: 1px; }

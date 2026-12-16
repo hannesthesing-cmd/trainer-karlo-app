@@ -390,7 +390,7 @@
   }
 
   // ---------- Profil-Datei (Version 2): Einstellungen, Plan, Spielplan, Ernährung, Körperwerte ----------
-  const KOERPERWERTE = { 'Körpergewicht': [30, 300], 'Taille': [40, 200], 'Hals': [20, 70], 'Sprunghöhe': [10, 150] };
+  const KOERPERWERTE = { 'Körpergewicht': [30, 300], 'Taille': [40, 200], 'Hals': [20, 70], 'Hüfte': [60, 200], 'Sprunghöhe': [10, 150] };
   const PROFIL_TEILE = ['einstellungen', 'plan', 'spielplan', 'ernaehrung', 'koerperwerte', 'einschraenkungen', 'ausdauerplan'];
 
   /** Prüft ein eingefügtes Profil (Text oder Objekt). Auch eine reine Übungsliste ist erlaubt.
@@ -475,6 +475,7 @@
         const aus = {};
         const num = (k, lo, hi) => { if (n[k] === undefined || n[k] === null) return; if (typeof n[k] === 'number' && n[k] >= lo && n[k] <= hi) aus[k] = n[k]; else f('Ernährung: „' + k + '“ muss eine Zahl von ' + lo + ' bis ' + hi + ' sein.'); };
         num('alter', 14, 80); num('groesse', 100, 250); num('schritte', 1000, 40000);
+        if (n.geschlecht !== undefined && n.geschlecht !== null) { if (n.geschlecht === 'm' || n.geschlecht === 'w') aus.geschlecht = n.geschlecht; else f('Ernährung: „geschlecht“ muss m (männlich) oder w (weiblich) sein.'); }
         if (n.ziel !== undefined && n.ziel !== null) { if (ZIELE[n.ziel]) aus.ziel = n.ziel; else f('Ernährung: „ziel“ muss erhalt, aufbau oder abnehmen sein.'); }
         if (n.tipps !== undefined && n.tipps !== null) {
           if (Array.isArray(n.tipps) && n.tipps.length <= 8 && n.tipps.every((t) => typeof t === 'string' && t.trim() && t.length <= 240)) aus.tipps = n.tipps.map((t) => t.trim());
@@ -498,7 +499,7 @@
         daten.koerperwerte.forEach((x, i) => {
           const nr = 'Körperwert ' + (i + 1) + ': ';
           const datum = x && x.datum === 'heute' ? heuteIso() : x && x.datum;
-          if (!x || !KOERPERWERTE[x.art]) f(nr + '„art“ muss Körpergewicht, Taille, Hals oder Sprunghöhe sein.');
+          if (!x || !KOERPERWERTE[x.art]) f(nr + '„art“ muss Körpergewicht, Taille, Hals, Hüfte oder Sprunghöhe sein.');
           else if (!istDatum(datum)) f(nr + '„datum“ muss JJJJ-MM-TT oder „heute“ sein.');
           else if (!(typeof x.wert === 'number' && x.wert >= KOERPERWERTE[x.art][0] && x.wert <= KOERPERWERTE[x.art][1])) f(nr + '„wert“ liegt nicht zwischen ' + KOERPERWERTE[x.art].join(' und ') + '.');
           else liste.push({ datum, art: x.art, wert: x.wert, notiz: typeof x.notiz === 'string' ? x.notiz.trim() : '' });
@@ -672,7 +673,7 @@
       einstellungen: { module: { kraft: true, volleyball: true, fussball: false, laufen: false, radfahren: true }, kraftTage: ['Mo', 'Mi'], volleyTage: ['Di', 'Fr'], radTage: ['Do', 'Sa'], beinTag: 'Mi' },
       plan: [{ name: 'Kniebeuge', tag: 'Mi', saetze: 4, wdh_min: 6, wdh_max: 8, schritt_kg: 2.5 }, { name: 'Plank', tag: 'Mo', saetze: 3, wdh_min: 30, wdh_max: 45, schritt_kg: null }],
       spielplan: { volleyball: [{ datum: '2027-01-17', heim: false, gegner: 'Beispiel-Team' }] },
-      ernaehrung: { alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt',
+      ernaehrung: { geschlecht: 'm', alter: 25, groesse: 180, schritte: 8000, ziel: 'erhalt',
         tipps: ['Nach dem Beintraining am Mittwoch eine Mahlzeit mit Kohlenhydraten und Protein.', 'Am Spieltag vorher kohlenhydratreich essen und genug trinken.'],
         mahlzeiten: [{ name: 'Snack vor dem Training', zeit: '60–90 Min. vorher', beispiel: 'Banane und Skyr', anteil: 20 }, { name: 'Mahlzeit nach dem Training', zeit: 'innerhalb von 2 Stunden danach', beispiel: 'Reis, Hähnchen und Gemüse', anteil: 80 }] },
       koerperwerte: [{ datum: 'heute', art: 'Körpergewicht', wert: 80 }],
@@ -687,7 +688,7 @@
       '- Reiten: An welchen Tagen reite ich? Gibt es Turniere (Datum, Name oder Ort)? Das ist optional, ich kann auch „überspringen“ sagen und die Turniere später in der App eintragen.\n' +
       '- Laufen und Radfahren (je Sportart einzeln): Was ist mein Ziel (z. B. Grundlagenausdauer, ein Rennen oder Lauf mit Datum und Strecke, Abnehmen, höhere FTP beim Rad bzw. höhere Critical Power oder mehr Tempo beim Laufen)? Habe ich einen Leistungsmesser, und kenne ich meine FTP (Rad) bzw. Critical Power oder mein kritisches Tempo (Laufen)? Wenn nicht: Plane in Woche 1 einen Test ein oder arbeite mit der Anstrengung (RPE). Wie viel Erfahrung habe ich, wie viele Stunden pro Woche und an welchen Tagen kann ich trainieren, ab welchem Montag soll der Plan starten und wie viele Wochen soll er dauern (1 bis 52, meist 8 bis 16)? Will ich nur ungefähre Tage und keinen ausführlichen Plan, lass den Plan dieser Sportart weg.\n' +
       '- Krafttraining: Was ist mein Ziel (z. B. Muskelaufbau, Maximalkraft, Sprungkraft, Fettabbau bei Muskelerhalt) und wo will ich hin? Wie viel Erfahrung habe ich? An welchen Tagen kann ich trainieren und wie lange? Welche Geräte habe ich (Fitnessstudio, Hanteln, nur Körpergewicht)? Habe ich Verletzungen oder Beschwerden (keine Diagnosen stellen, belastende Übungen weglassen, bei Schmerzen Arzt oder Physio empfehlen; fasse sie kurz als Liste „einschraenkungen“ zusammen, sonst leere Liste)? Gibt es Schwerpunkte oder Übungen, die ich will oder nicht mag? Wenn ich auch Mannschaftssport mache, lege die schweren Beinübungen so, dass zwischen dem schweren Beintag und dem nächsten Training mindestens 48 Stunden liegen, und frage mich, welcher Tag der schwere Beintag ist.\n\n' +
-      '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
+      '3. ERNÄHRUNG (darf ich überspringen, dann trage ich es später in der App ein): Geschlecht (männlich oder weiblich, die Kalorienrechnung braucht die Angabe, weil der Grundumsatz unterschiedlich ist), Alter, Körpergröße in cm, aktuelles Gewicht in kg, durchschnittliche Schritte pro Tag, Ziel (erhalten, aufbauen oder moderat abnehmen). Optional Taille und Halsumfang in cm.\n\n' +
       'ERNÄHRUNGSTIPPS: Frage mich dafür NICHTS zu meinem Alltag, meinen Essenszeiten oder meinem Beruf. Schreibe die Tipps nur aus meinen Sportarten, Trainingstagen und meinem Ziel, ohne Uhrzeiten und ohne Annahmen über mein Leben.\n\n' +
       '4. ABSTIMMUNG UND ZUSAMMENFASSUNG: Stimme Krafttraining, Mannschaftssport, Laufen und Radfahren aufeinander ab und zeige mir den Wochenüberblick Tag für Tag, bevor du das JSON schreibst. Regeln: Eine harte Ausdauer-Einheit (Intervall oder Test) nicht am selben Tag wie ein schweres Krafttraining oder ein Spiel, und nicht am Tag vor dem schweren Beintag oder vor einem Spiel. Pro Tag nur eine Ausdauer-Einheit, und es braucht Ruhetage. Deload-Wochen von Kraft und Ausdauer auf dieselbe Woche legen (alle 3 bis 4 Wochen). Harte Einheiten nicht in der Spielwoche häufen. Frage mich, ob die Verteilung passt, und korrigiere sie, bevor du das JSON ausgibst.\n\n' +
       '5. PLAN VORLESEN UND GEMEINSAM ÜBERARBEITEN (für jeden Plan, den ich gewählt habe: Krafttraining und ausführlicher Lauf- oder Radplan; schreibe noch KEIN JSON): Schreibe mir meinen Trainingsplan als normalen Text auf. Krafttraining: pro Trainingstag eine kurze Liste mit Übung, Sätze × Wiederholungen, Steigerung in kg (oder „Körpergewicht“), eine Zeile pro Übung, ohne Erklärtexte. Lauf- oder Radplan: eine Zeile pro Woche mit Wochentyp, Gesamtminuten und den Einheiten (Tag, Typ, Minuten, Intensität, bei Intervallen Anzahl × Dauer). Bei mehreren Plänen gehe sie nacheinander durch. Frage mich dann: „Was möchtest du anders haben? Mehr oder weniger Übungen oder Einheiten, eine Übung streichen oder tauschen, andere Sätze, Wiederholungen oder Minuten, andere Tage?“ Setze meine Wünsche um, zeige mir den geänderten Plan erneut und frage wieder, bis ich ausdrücklich „passt“ (oder Ähnliches) sage. Übungen, die ich nicht will, lässt du weg, auch wenn sie sinnvoll wären; weise nur kurz darauf hin, wenn das Knie oder eine andere Beschwerde betroffen ist.\n\n' +
@@ -700,10 +701,10 @@
       '- plan: Liste der Übungen. Jede Übung hat genau: name, tag, saetze, wdh_min, wdh_max, schritt_kg (optional: unterstuetzt). tag ist einer meiner Krafttage. saetze, wdh_min, wdh_max sind ganze Zahlen, wdh_min nicht größer als wdh_max. schritt_kg ist die Steigerung in kg (z. B. 2.5) oder null bei Körpergewichtsübungen. unterstuetzt: true nur für Übungen an einer Hilfsmaschine. Jeder Name nur einmal, Reihenfolge = Reihenfolge im Training, pro Tag etwa 4 bis 8 Übungen. Ohne Krafttraining: "plan": [].\n' +
       '- ausdauerplan: { "radfahren": { … }, "laufen": { … } } (nur die Sportarten, für die ich einen Plan wollte). Jeder Eintrag hat: referenz ("ftp" nur beim Rad, "cp" oder "rpe"), ziel (kurzer Text), optional wettkampf { name, datum (JJJJ-MM-TT), km (optional), wunschzeit (optional, z. B. "1:55:00") } wenn ich auf einen Wettkampf hintrainiere (der Plan endet dann am Wettkampfdatum, höchstens 52 Wochen, vorher eine ruhige Woche vom Typ "deload"), start (Montag, JJJJ-MM-TT), wochen. Jede Woche: name (optional), typ ("aufbau", "deload" oder "test"), einheiten (Liste, höchstens 7, eine pro Tag, darf leer sein). Jede Einheit: tag, typ ("Locker", "Intervall", "Lang" oder "Test"), min (Gesamtdauer in Minuten, ganze Zahl 10 bis 600), optional prozent [von, bis] (30 bis 200, Prozent von FTP bzw. Critical Power, nur wenn referenz nicht "rpe" ist), optional rpe [von, bis] (1 bis 10), optional intervalle { "anzahl", "arbeitMin", "pauseMin" } (muss in die Gesamtdauer passen), optional hinweis (Text bis 200 Zeichen). Gib Prozentwerte statt Watt an, die App rechnet mit meinem aktuellen Testwert um. Richtwerte: Rad locker 56–75 %, Schwelle 91–105 % der FTP; Laufen locker 65–80 %, Intervall 100–115 % der Critical Power. Steigere die Wochenminuten höchstens um etwa 10 %, höchstens 2 bis 3 harte Einheiten pro Woche, ca. 80 % locker. Die Tage in den Einheiten legen die Ausdauer-Tage fest; setze radTage und laufTage in den einstellungen passend dazu.\n' +
       '- spielplan: { "volleyball": [ { "datum": "JJJJ-MM-TT", "heim": true, "gegner": "Name" } ] } und/oder "fussball". Für Reiten: "reiten": [ { "datum": "JJJJ-MM-TT", "gegner": "Name oder Ort des Turniers" } ] (ohne heim). heim ist true, false oder null (unbekannt). Weglassen, wenn ich keine Spiele oder Turniere genannt habe.\n' +
-      '- ernaehrung: { "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
+      '- ernaehrung: { "geschlecht": "m" (männlich) oder "w" (weiblich), "alter": Zahl, "groesse": cm, "schritte": Zahl, "ziel": "erhalt" | "aufbau" | "abnehmen" }. Weglassen, wenn ich übersprungen habe.\n' +
       '- ernaehrung.tipps (optional): 4 bis 6 kurze Tipps (je höchstens 240 Zeichen), die zu meinen Sportarten und Trainingstagen passen, z. B. Essen vor und nach dem Training, vor dem schweren Beintag, vor Spielen, Protein, Trinken. Keine Tipps zu Alltag, Beruf oder Uhrzeiten.\n' +
       '- ernaehrung.mahlzeiten (optional): 3 bis 5 Beispiel-Mahlzeiten { "name", "zeit", "beispiel", "anteil" } mit zeit relativ zum Training (z. B. „60–90 Min. vorher“), ohne Uhrzeiten. anteil ist der Prozentanteil an der Tagesmenge, die Anteile ergeben zusammen etwa 100.\n' +
-      '- koerperwerte: Liste mit { "datum": "heute", "art": "Körpergewicht" | "Taille" | "Hals" | "Sprunghöhe", "wert": Zahl in kg bzw. cm }. Weglassen, wenn ich nichts genannt habe.\n' +
+      '- koerperwerte: Liste mit { "datum": "heute", "art": "Körpergewicht" | "Taille" | "Hals" | "Hüfte" (nur bei weiblich) | "Sprunghöhe", "wert": Zahl in kg bzw. cm }. Weglassen, wenn ich nichts genannt habe.\n' +
       '- Erfinde keine Werte, die ich nicht genannt habe. Lass dafür den Teil weg.\n\n' +
       'So sieht das Format aus (nur als Beispiel, nicht als mein Profil):\n' + JSON.stringify(beispiel, null, 2) + '\n';
   }
@@ -772,6 +773,22 @@
     if (datum > heute) return { farbe: krafttag ? 'offen' : spiel ? 'blau' : (training ? 'training' : (geplant || 'leer')), volley };
     if (krafttag) return { farbe: datum === heute ? 'offen' : 'rot', volley };
     return { farbe: spiel ? 'blau' : (training ? 'training' : (geplant || 'grau')), volley };
+  }
+
+  /** Mannschaftssportarten (Volleyball, Fußball, Reiten) eines Tages für den Kalender: [{ id, art: 'Spiel' | 'Training' }].
+      Eingetragenes zählt immer (Spiel vor Training); Geplantes (Spielplan, Trainingstage) erst ab dem Planstart.
+      spielplan: { volleyball: [{ datum }], ... }. Nur eingeschaltete Sportarten. */
+  function tagesSportarten(rows, datum, spielplan) {
+    const tagRows = rows.filter((r) => r.datum === datum);
+    return SPORT_IDS.filter((id) => SPORTARTEN[id].typ === 'mannschaft' && E.module[id]).map((id) => {
+      const a = SPORTARTEN[id].arten;
+      if (tagRows.some((r) => r.uebung === a.Spiel)) return { id, art: 'Spiel' };
+      if (tagRows.some((r) => r.uebung === a.Training)) return { id, art: 'Training' };
+      if (datum < E.start) return null;
+      if (((spielplan || {})[id] || []).some((x) => x.datum === datum)) return { id, art: 'Spiel' };
+      if (tagIndex(E[SPORTARTEN[id].tage]).includes(wochentag(datum))) return { id, art: 'Training' };
+      return null;
+    }).filter(Boolean);
   }
 
   function koerpergewichtAm(rows, datum) {
@@ -1482,7 +1499,7 @@
   // ---------- Prüfregeln für Eingaben ----------
   // Gemischt: Unmögliches wird abgelehnt ({ fehler }), Ungewöhnliches nur gemeldet ({ warnung }, die App fragt nach).
   // Alle Funktionen geben { fehler?, warnung? } zurück; ein leeres Objekt heißt „in Ordnung“.
-  const EINHEIT = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Sprunghöhe': 'cm' };
+  const EINHEIT = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Hüfte': 'cm', 'Sprunghöhe': 'cm' };
 
   /** Liest eine Zahl aus einem Textfeld. -> { leer: true } | { fehler } | { wert }
       Erlaubt: 82,5  82.5  -2,5  7.000  2.950,5. Nicht erlaubt: 1e3, 0x10, Infinity, „5 kg“. */
@@ -1665,8 +1682,12 @@
     return !!p && p.gewicht >= 40 && p.gewicht <= 200 && p.groesse >= 100 && p.groesse <= 250 && p.alter >= 14 && p.alter <= 80;
   }
 
-  /** Grundumsatz nach Mifflin-St Jeor (Männer) */
-  const grundumsatz = (p) => 10 * p.gewicht + 6.25 * p.groesse - 5 * p.alter + 5;
+  /** Geschlecht für die Rechnung: m = männlich, w = weiblich (die Formeln kennen nur diese zwei) */
+  const GESCHLECHT = { m: 'männlich', w: 'weiblich' };
+  const geschlechtOk = (g) => g === 'm' || g === 'w';
+
+  /** Grundumsatz nach Mifflin-St Jeor: Männer + 5, Frauen − 161 (166 kcal Unterschied pro Tag) */
+  const grundumsatz = (p) => 10 * p.gewicht + 6.25 * p.groesse - 5 * p.alter + (p.geschlecht === 'w' ? -161 : 5);
 
   /** Durchschnittlicher Mehrbedarf je Einheit: (MET − 1) × kg × Stunden. MET = Anstrengung gegenüber Ruhe (Richtwerte aus Tabellen,
       kein Messwert): Krafttraining 5, Volleyball-Training 4, Fußball-Training 7, Reiten-Training 4 (Schritt und Trab). Spiele zählen nicht mit.
@@ -1724,9 +1745,9 @@
   }
 
   /** Getränke: ca. 30 ml je kg und Tag (das Wasser aus dem Essen kommt dazu).
-      p: {gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen, mahlzeiten: optionale Liste aus dem Profil */
+      p: {geschlecht, gewicht, groesse, alter, schritte}, ziel: erhalt | aufbau | abnehmen, mahlzeiten: optionale Liste aus dem Profil */
   function ernaehrung(p, ziel, zuschlag, mahlzeiten) {
-    if (!profilOk(p)) return null;
+    if (!profilOk(p) || !geschlechtOk(p.geschlecht)) return null;   // ohne Geschlecht keine Zahlen statt Zahlen mit der falschen Formel
     const z = ZIELE[ziel] || ZIELE.erhalt;
     const erhalt = erhaltsbedarf(p);
     const kcal = runden50(erhalt * z.faktor + (zuschlag || 0));
@@ -1743,10 +1764,15 @@
     };
   }
 
-  /** Körperfett nach US-Navy-Formel (Männer, cm). Grobe Schätzung, ca. ±3–4 %-Punkte. */
-  function koerperfettNavy(taille, hals, groesse) {
-    if (!(taille > hals && hals > 0 && groesse > 0)) return null;
-    const bf = 495 / (1.0324 - 0.19077 * Math.log10(taille - hals) + 0.15456 * Math.log10(groesse)) - 450;
+  /** Körperfett nach US-Navy-Formel (cm). Männer: Taille und Hals; Frauen: Taille, Hüfte und Hals (hueft). Grobe Schätzung, ca. ±3–4 %-Punkte. */
+  function koerperfettNavy(taille, hals, groesse, geschlecht, hueft) {
+    const frau = geschlecht === 'w';
+    if (frau && !(hueft > 0)) return null;
+    const umfang = frau ? taille + hueft - hals : taille - hals;
+    if (!(taille > hals && hals > 0 && groesse > 0 && umfang > 0)) return null;
+    const bf = frau
+      ? 495 / (1.29579 - 0.35004 * Math.log10(umfang) + 0.22100 * Math.log10(groesse)) - 450
+      : 495 / (1.0324 - 0.19077 * Math.log10(umfang) + 0.15456 * Math.log10(groesse)) - 450;
     if (!(bf >= 2 && bf <= 60)) return null;   // außerhalb des Messbereichs der Formel: lieber nichts anzeigen als Unsinn
     return Math.round(bf * 10) / 10;
   }
@@ -1774,11 +1800,11 @@
 
   return {
     haptikMuster,
-    ZIELE, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
+    ZIELE, GESCHLECHT, geschlechtOk, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
     WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, spielWort, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt, wiegenHinweis,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
-    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, zeitraumPunkte, wochenPunkte, segmente, tagesstatus, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
+    VOLLEYBALL_ARTEN, monatsTage, monatVerschieben, zeitraumPunkte, wochenPunkte, segmente, tagesstatus, tagesSportarten, koerpergewichtAm, trainingswerte, messwerte, wochenreview, letzteDatenwoche,
   };
 });

@@ -7,7 +7,7 @@
   const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const TYP_NAME = { einstieg: 'Einstiegswoche', aufbau: 'Aufbauwoche', deload: 'Deload-Woche', spielwoche: 'Spielwoche' };
   const STATUS_NAME = { start: 'Start', steigern: 'Steigern', halten: 'Halten', senken: 'Leichter', deload: 'Deload', manuell: 'Manuell' };
-  const MESSWERTE = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Sprunghöhe': 'cm' };
+  const MESSWERTE = { 'Körpergewicht': 'kg', 'Taille': 'cm', 'Hals': 'cm', 'Hüfte': 'cm', 'Sprunghöhe': 'cm' };
   const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   // Schlichte Linien-Symbole (24 × 24), Farbe kommt vom Reiter
   const ICONS = {
@@ -960,7 +960,7 @@
 
   // ---------- Verlauf & Sicherung ----------
   function messwertBereich(rerender) {
-    const art = el('select', {}, Object.keys(MESSWERTE).map((k) => el('option', { value: k }, k + ' (' + MESSWERTE[k] + ')')));
+    const art = el('select', {}, Object.keys(MESSWERTE).filter((k) => k !== 'Hüfte' || S.profil.geschlecht === 'w').map((k) => el('option', { value: k }, k + ' (' + MESSWERTE[k] + ')')));
     const wert = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Wert' });
     const datum = el('input', { type: 'date', value: heute });
     const fehler = el('div', { class: 'banner rot', hidden: true });
@@ -985,7 +985,7 @@
       speichern(); haptik('ok'); rerender();
     });
     return el('div', { class: 'karte', id: 'koerperwerte' }, el('h2', {}, 'Körperwerte eintragen'),
-      el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Nabelhöhe, Hals unter dem Kehlkopf.'),
+      el('div', { class: 'leise' }, 'Gewicht morgens nüchtern, Taille auf Nabelhöhe, Hals unter dem Kehlkopf' + (S.profil.geschlecht === 'w' ? ', Hüfte an der breitesten Stelle.' : '.')),
       el('label', {}, 'Messwert'), art, el('label', {}, 'Wert'), wert, el('label', {}, 'Datum'), datum, fehler, knopf);
   }
 
@@ -1124,6 +1124,16 @@
   }
 
   // ---------- Kalender und Kurven ----------
+  // Sportfarben im Kalender: Training blass, Spiel/Turnier kräftig; mehrere Sportarten am Tag teilen die Zelle
+  const sportRgb = (id, a) => { const h = L.SPORTARTEN[id].farbe; return 'rgba(' + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',') + ',' + a + ')'; };
+  const sportAlpha = (art) => (art === 'Spiel' ? 0.6 : 0.22);
+  function sportFlaeche(sp) {
+    const teile = sp.map((x) => sportRgb(x.id, sportAlpha(x.art)));
+    if (teile.length === 1) return teile[0];
+    const n = teile.length;
+    return 'linear-gradient(135deg,' + teile.map((c, i) => c + ' ' + (i * 100 / n) + '% ' + ((i + 1) * 100 / n) + '%').join(',') + ')';
+  }
+
   function kalenderKarte() {
     const tage = L.monatsTage(ui.monat);
     const [j, m] = ui.monat.split('-').map(Number);
@@ -1132,17 +1142,20 @@
     const status = tage.map((d) => L.tagesstatus(S.rows, UEB, d, heute, spiele()));
     tage.forEach((d, i) => {
       const st = status[i];
+      const sp = L.tagesSportarten(S.rows, d, S.spielplan);
+      const faerbt = sp.length > 0 && (st.farbe === 'training' || st.farbe === 'blau');   // sonst bestimmt Kraft oder Ausdauer die Farbe, die Sportarten stehen dann als Punkte da
       zellen.push(el('button', {
-        class: 'tag ' + st.farbe + (d === heute ? ' heute' : ''),
-        'aria-label': d + (st.volley ? ' (Volleyball ' + st.volley + ')' : ''),
+        class: 'tag ' + (faerbt ? 'sport' : st.farbe) + (faerbt && sp.length === 1 && sp[0].art === 'Spiel' ? ' spiel' : '') + (d === heute ? ' heute' : ''),
+        style: faerbt ? '--sportfarbe:' + L.SPORTARTEN[sp[0].id].farbe + ';background:' + sportFlaeche(sp) : null,
+        'aria-label': d + (sp.length ? ' (' + sp.map((x) => L.SPORTARTEN[x.id].name + ' ' + (x.art === 'Spiel' ? L.spielWort(x.id) : 'Training')).join(', ') + ')' : ''),
         onclick: () => {
           const ids = L.reiterIds();
           const sportTab = ids.includes('sport') ? 'sport' : ids.find((i) => L.SPORTARTEN[i]);
           if (kraftWT().includes(L.wochentag(d))) { ui.datum = d; ui.tab = 'training'; } else if (sportTab) ui.tab = sportTab; else return;
           render(); window.scrollTo(0, 0);
         },
-      }, String(Number(d.slice(8))), (st.ausdauer && st.ausdauer.length) || (st.ausdauerGeplant && st.ausdauerGeplant.length)
-        ? el('span', { class: 'punkte' }, (st.ausdauer || []).map((a) => el('i', { class: 'punkt ' + a })), (st.ausdauerGeplant || []).map((a) => el('i', { class: 'punkt leer ' + a }))) : null));
+      }, String(Number(d.slice(8))), (st.ausdauer && st.ausdauer.length) || (st.ausdauerGeplant && st.ausdauerGeplant.length) || (!faerbt && sp.length)
+        ? el('span', { class: 'punkte' }, faerbt ? [] : sp.map((x) => el('i', { class: 'punkt' + (x.art === 'Spiel' ? '' : ' leer'), style: x.art === 'Spiel' ? 'background:' + L.SPORTARTEN[x.id].farbe : 'border-color:' + L.SPORTARTEN[x.id].farbe })), (st.ausdauer || []).map((a) => el('i', { class: 'punkt ' + a })), (st.ausdauerGeplant || []).map((a) => el('i', { class: 'punkt leer ' + a }))) : null));
     });
     const gruen = status.filter((s) => s.farbe === 'gruen').length;
     const geplant = gruen + status.filter((s) => s.farbe === 'rot').length;
@@ -1159,7 +1172,8 @@
       el('div', { class: 'legende' },
         el('span', {}, el('i', { class: 'kasten gruen' }), 'Trainiert'), el('span', {}, el('i', { class: 'kasten rot' }), 'Kraft ausgelassen'),
         kraftWT().length && UEB.length ? el('span', {}, el('i', { class: 'kasten offen' }), 'Kraft steht an') : null,
-        L.mannschaftTageIdx().length || L.einstellungen().module.volleyball ? [el('span', {}, el('i', { class: 'kasten blau' }), [...new Set(L.SPORT_IDS.filter((i) => L.SPORTARTEN[i].typ === 'mannschaft' && L.einstellungen().module[i]).map(L.spielWort))].join(' / ') || 'Spiel'), el('span', {}, el('i', { class: 'kasten training' }), 'Mannschaftstraining')] : null,
+        L.SPORT_IDS.filter((i) => L.SPORTARTEN[i].typ === 'mannschaft' && L.einstellungen().module[i]).map((i) => el('span', {}, el('i', { class: 'kasten', style: 'background:' + sportRgb(i, 0.22) + ';box-shadow:inset 0 0 0 1px ' + L.SPORTARTEN[i].farbe }), el('i', { class: 'kasten', style: 'background:' + sportRgb(i, 0.6) }), L.SPORTARTEN[i].name)),
+        L.SPORT_IDS.some((i) => L.SPORTARTEN[i].typ === 'mannschaft' && L.einstellungen().module[i]) ? el('span', {}, 'blass = Training, kräftig = ' + [...new Set(L.SPORT_IDS.filter((i) => L.SPORTARTEN[i].typ === 'mannschaft' && L.einstellungen().module[i]).map(L.spielWort))].join(' / ') + '; Punkt: Sport an einem Krafttag') : null,
         L.einstellungen().module.laufen && L.einstellungen().laufTage.length ? el('span', {}, el('i', { class: 'kasten laufen' }), 'Laufen geplant') : null,
         L.einstellungen().module.radfahren && L.einstellungen().radTage.length ? el('span', {}, el('i', { class: 'kasten rad' }), 'Rad geplant') : null,
         el('span', {}, el('i', { class: 'kasten grau' }), 'Ruhetag'),
@@ -1451,33 +1465,37 @@
     const wurzel = el('div', {}, el('h1', {}, 'Ernährung'));
     const p = S.profil;
     const gewicht = letzter('Körpergewicht');
-    const person = { gewicht, groesse: p.groesse, alter: p.alter, schritte: p.schritte || 7000 };
+    const person = { geschlecht: p.geschlecht, gewicht, groesse: p.groesse, alter: p.alter, schritte: p.schritte || 7000 };
     const ziel = p.ziel || 'erhalt';
 
     // Eingabe: einmal Alter, Größe, Gewicht – danach nur noch wiegen
+    const fGeschlecht = el('select', { 'aria-label': 'Geschlecht' }, el('option', { value: '', selected: !L.geschlechtOk(p.geschlecht) }, 'Bitte wählen'),
+      Object.keys(L.GESCHLECHT).map((k) => el('option', { value: k, selected: k === p.geschlecht }, L.GESCHLECHT[k])));
     const fAlter = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Jahre', value: p.alter || '' });
     const fGroesse = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'cm', value: p.groesse || '' });
     const fGewicht = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'kg', value: gewicht === null ? '' : String(gewicht).replace('.', ',') });
     const fSchritte = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Schritte pro Tag', value: p.schritte || '' });
     const fZiel = el('select', {}, Object.keys(L.ZIELE).map((k) => el('option', { value: k, selected: k === ziel }, L.ZIELE[k].name)));
     const fehler = el('div', { class: 'banner rot', hidden: true });
-    const offen = !L.profilOk(person);
+    const offen = !L.profilOk(person) || !L.geschlechtOk(person.geschlecht);
     const knopfBerechnen = el('button', { class: 'knopf voll' }, 'Berechnen');
     const form = el('div', { class: 'karte' }, el('h2', {}, 'Deine Daten'),
-      offen && gewicht !== null ? el('div', { class: 'banner gelb' }, 'Dein zuletzt eingetragenes Gewicht (' + fmt(gewicht) + ' kg) liegt außerhalb von 40–200 kg. Trage es unten neu ein oder korrigiere es im Reiter Verlauf.') : null,
+      !L.profilOk(person) && gewicht !== null ? el('div', { class: 'banner gelb' }, 'Dein zuletzt eingetragenes Gewicht (' + fmt(gewicht) + ' kg) liegt außerhalb von 40–200 kg. Trage es unten neu ein oder korrigiere es im Reiter Verlauf.') : null,
       el('div', { class: 'leise' }, 'Einmal eintragen. Danach reicht es, dich zu wiegen (Reiter „Verlauf“).'),
-      el('label', {}, 'Alter'), fAlter, el('label', {}, 'Größe (cm)'), fGroesse, el('label', {}, 'Gewicht heute (kg)'), fGewicht,
+      !L.geschlechtOk(p.geschlecht) ? el('div', { class: 'banner gelb' }, 'Bitte wähle männlich oder weiblich. Die Kalorien werden unterschiedlich berechnet (der Grundumsatz unterscheidet sich um etwa 166 kcal pro Tag), ohne Angabe zeigt die App keine Zahlen.') : null,
+      el('label', {}, 'Geschlecht (für die Kalorienrechnung)'), fGeschlecht, el('label', {}, 'Alter'), fAlter, el('label', {}, 'Größe (cm)'), fGroesse, el('label', {}, 'Gewicht heute (kg)'), fGewicht,
       el('label', {}, 'Schritte pro Tag (ungefähr)'), fSchritte, el('label', {}, 'Ziel'), fZiel, fehler,
       knopfBerechnen);
     knopfBerechnen.addEventListener('click', () => {
       const f = [];
       const lies = (feld, name) => { const r = L.leseZahl(feld.value); if (r.fehler) f.push(name + ': ' + r.fehler); return r.wert === undefined ? null : r.wert; };
-      const neu = { alter: lies(fAlter, 'Alter'), groesse: lies(fGroesse, 'Größe'), schritte: null, ziel: fZiel.value };
+      const neu = { geschlecht: fGeschlecht.value, alter: lies(fAlter, 'Alter'), groesse: lies(fGroesse, 'Größe'), schritte: null, ziel: fZiel.value };
       const g = lies(fGewicht, 'Gewicht');
       const sR = L.leseZahl(fSchritte.value);
       if (sR.fehler) f.push('Schritte: ' + sR.fehler);
       else if (sR.wert !== undefined) { const ps = L.pruefeSchritte(sR.wert); if (ps.fehler) f.push(ps.fehler); }
       neu.schritte = sR.wert !== undefined ? sR.wert : 7000;   // leer heißt: Standardwert 7000
+      if (!L.geschlechtOk(neu.geschlecht)) f.unshift('Bitte männlich oder weiblich wählen.');
       if (!f.length && !L.profilOk({ gewicht: g, groesse: neu.groesse, alter: neu.alter })) f.push('Bitte Alter (14–80), Größe (100–250 cm) und Gewicht (40–200 kg) angeben.');
       if (f.length) { fehler.hidden = false; fehler.textContent = f.join(' '); return; }
       S.profil = { ...p, ...neu }; // Tipps und Mahlzeiten aus dem Profil bleiben erhalten
@@ -1518,11 +1536,11 @@
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'So setzt du es um'), el('ul', { class: 'einfach' }, tipps.map((t) => el('li', {}, t))),
       Array.isArray(p.tipps) && p.tipps.length ? null : el('div', { class: 'leise' }, 'Allgemeine Tipps. Eigene Tipps zu deinem Plan kommen mit dem Profil-Import.')));
 
-    const taille = letzter('Taille'); const hals = letzter('Hals');
-    const bf = taille && hals ? L.koerperfettNavy(taille, hals, person.groesse) : null;
+    const taille = letzter('Taille'); const hals = letzter('Hals'); const frau = p.geschlecht === 'w'; const hueft = letzter('Hüfte');
+    const bf = taille && hals && (!frau || hueft) ? L.koerperfettNavy(taille, hals, person.groesse, p.geschlecht, hueft) : null;
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Körperfett'),
-      bf !== null ? el('div', {}, el('span', { class: 'gewicht' }, '≈ ' + fmt(bf) + ' %'), el('div', { class: 'leise' }, 'Navy-Formel aus Taille und Hals, Genauigkeit etwa ±3–4 Prozentpunkte. Taugt für den Verlauf, nicht für eine genaue Zahl.'))
-        : el('div', { class: 'leise' }, 'Trage im Reiter „Verlauf“ Taille und Hals ein, dann zeigt die App eine Schätzung (Navy-Formel).')));
+      bf !== null ? el('div', {}, el('span', { class: 'gewicht' }, '≈ ' + fmt(bf) + ' %'), el('div', { class: 'leise' }, 'Navy-Formel aus ' + (frau ? 'Taille, Hüfte und Hals' : 'Taille und Hals') + ', Genauigkeit etwa ±3–4 Prozentpunkte. Taugt für den Verlauf, nicht für eine genaue Zahl.'))
+        : el('div', { class: 'leise' }, 'Trage im Reiter „Verlauf“ ' + (frau ? 'Taille, Hüfte und Hals' : 'Taille und Hals') + ' ein, dann zeigt die App eine Schätzung (Navy-Formel).')));
     wurzel.append(el('details', { class: 'karte' }, el('summary', {}, 'Meine Daten ändern'), form));
     wurzel.append(el('div', { class: 'leise' }, 'Keine Ernährungsberatung und kein Ersatz für Arzt oder Ernährungsberater. Bei Essstörungen oder Vorerkrankungen bitte ärztlich abklären.'));
     return wurzel;
