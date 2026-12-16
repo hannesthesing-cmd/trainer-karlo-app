@@ -21,6 +21,16 @@
     verlauf: '<path d="M3 20h18M4 16l5-5 4 3 7-8"/>',
     ernaehrung: '<circle cx="12" cy="12" r="5.500"/><path d="M3 3v5.500a1.500 1.500 0 0 0 3 0V3M4.500 3v18M21 21V3c-2 1.500-3 4-3 7h3"/>',
   };
+  /** Löschknopf mit zwei Tipps statt Systemdialog (confirm wird in eingebetteten Seiten und manchen Handy-Browsern blockiert) */
+  function doppeltipp(klasse, text, scharfText, aktion, attrs) {
+    let scharf = false; let timer = null;
+    const k = el('button', Object.assign({ class: klasse }, attrs || {}), text);
+    k.addEventListener('click', () => {
+      if (!scharf) { scharf = true; k.textContent = scharfText; timer = setTimeout(() => { scharf = false; k.textContent = text; }, 5000); return; }
+      clearTimeout(timer); scharf = false; k.textContent = text; aktion();
+    });
+    return k;
+  }
   function icon(name) {
     const s = document.createElement('span');
     s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
@@ -420,9 +430,9 @@
       spielFehler, spielKnopf,
       eintraege.length ? el('table', { style: 'margin-top:10px' }, eintraege.map((r) => el('tr', {},
         el('td', {}, datumKurz(r.datum)), el('td', {}, r.uebung.replace(sp.name + '-', '')),
-        el('td', { style: 'text-align:right' }, el('button', { class: 'text', 'aria-label': 'Eintrag entfernen', onclick: () => {
+        el('td', { style: 'text-align:right' }, doppeltipp('text', 'Entfernen', 'Wirklich? Nochmal tippen', () => {
           S.rows = S.rows.filter((x) => x !== r); speichern(); haptik('doppelt'); render();
-        } }, 'Entfernen'))))) : null));
+        }, { 'aria-label': 'Eintrag entfernen' }))))) : null));
     spielKnopf.addEventListener('click', () => {
       const dp = L.pruefeDatumEingabe(datum.value, heute);
       if (!spielTor(dp.fehler ? [dp.fehler] : [], dp.warnung ? [dp.warnung] : [])) return;
@@ -863,7 +873,7 @@
       el('button', { class: 'knopf leise voll', onclick: () => herunterladen('profil-' + heute + '.json', L.profilAlsText({ einstellungen: L.einstellungen(), plan: UEB, spielplan: S.spielplan, ernaehrung: S.profil, einschraenkungen: S.einschraenkungen, ausdauerplan: S.ausdauerplan, rows: S.rows })) }, 'Profil exportieren (JSON)'),
       el('label', {}, 'Profil oder Plan einfügen'), imp.feld, imp.knoepfe, imp.aus,
       el('button', { class: 'text', onclick: () => { ui.planOffen = false; ui.planPruefung = null; render(); } }, 'Schließen'),
-      eigen ? el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Trainingsplan wirklich entfernen? Deine Trainingseinträge bleiben erhalten.')) { S.plan = []; UEB = []; ui.alt = {}; ui.offen = {}; speichern(); ui.meldung = 'Plan entfernt.'; render(); } } }, 'Plan entfernen') : null);
+      eigen ? doppeltipp('knopf rot voll', 'Plan entfernen', 'Wirklich entfernen? Nochmal tippen (Einträge bleiben)', () => { S.plan = []; UEB = []; ui.alt = {}; ui.offen = {}; speichern(); ui.meldung = 'Plan entfernt.'; render(); }) : null);
   }
 
   // ---------- Wochenreview (Reiter Verlauf) ----------
@@ -1160,7 +1170,7 @@
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, S.zurueckgestellt.length + (S.zurueckgestellt.length === 1 ? ' Eintrag ist unbrauchbar' : ' Einträge sind unbrauchbar')),
         el('div', { class: 'leise' }, 'Diese Zeilen haben ein ungültiges Datum oder Texte statt Zahlen. Sie werden nicht angezeigt und nicht mitgerechnet, sind aber noch nicht gelöscht.'),
         el('button', { class: 'knopf leise voll', onclick: () => herunterladen('unbrauchbar-' + heute + '.json', JSON.stringify(S.zurueckgestellt, null, 1)) }, 'Als Datei sichern (JSON)'),
-        el('button', { class: 'knopf rot voll', onclick: () => { if (confirm('Die unbrauchbaren Einträge endgültig löschen?')) { S.zurueckgestellt = []; speichern(); render(); } } }, 'Endgültig löschen')));
+        doppeltipp('knopf rot voll', 'Endgültig löschen', 'Wirklich löschen? Nochmal tippen', () => { S.zurueckgestellt = []; speichern(); render(); })));
     }
     wurzel.append(kalenderKarte());
     const wr = wochenreviewKarte(); if (wr) wurzel.append(wr);
@@ -1214,11 +1224,9 @@
       el('div', { class: 'leise' }, 'Safari → Teilen → „Zum Home-Bildschirm“, sonst löscht iOS Daten nach ca. 7 Tagen.')));
 
     wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Alle Daten löschen'),
-      el('button', { class: 'knopf rot voll', onclick: () => {
-        if (confirm('Wirklich ALLE Eingaben auf diesem Gerät löschen? Exportiere vorher, wenn du sie behalten willst.')) {
-          S.rows = []; S.sicherung = null; speichern(); render();
-        }
-      } }, 'Alles löschen')));
+      doppeltipp('knopf rot voll', 'Alles löschen', 'Wirklich ALLES löschen? Nochmal tippen (vorher exportieren)', () => {
+        S.rows = []; S.sicherung = null; speichern(); render();
+      })));
     return wurzel;
   }
 
