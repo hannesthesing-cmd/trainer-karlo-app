@@ -674,6 +674,7 @@
     const rpe = el('select', { 'aria-label': 'RPE' }, el('option', { value: '' }, 'RPE (optional)'), [3, 4, 5, 6, 7, 8, 9, 10].map((x) => el('option', { value: x }, String(x))));
     const typWahl = el('select', { 'aria-label': 'Einheitentyp' }, el('option', { value: '' }, 'Typ (optional)'), L.EINHEITSTYPEN.map((x) => el('option', { value: x }, x)));
     const watt = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ø Watt (nur mit Leistungsmesser)' });
+    const puls = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Ø Puls (Schläge pro Minute, optional)' });
     const testHinweis = el('div', { class: 'leise', hidden: true }, id === 'radfahren'
       ? 'Test: 20 Minuten so gleichmäßig hart wie möglich fahren, dann Dauer 20 und die Durchschnitts-Watt eintragen. Daraus rechnet die App deine FTP (95 %). Nicht vor dem Beintag.'
       : 'Test: maximaler Lauf über 3 bis 30 Minuten, am besten drei Tests über z. B. 3, 7 und 12 Minuten an verschiedenen Tagen. Daraus rechnet die App deine Critical Power (mit Watt) oder dein kritisches Tempo. Nicht vor dem Beintag, bei Schmerz abbrechen.');
@@ -715,7 +716,7 @@
     typWahl.addEventListener('change', () => { testHinweis.hidden = typWahl.value !== 'Test'; ivBlock.hidden = typWahl.value !== 'Intervall'; });
     if (altX) {   // bestehende Einheit bearbeiten: alte Werte einsetzen
       minuten.value = String(altX.min); km.value = fmt(altX.km); rpe.value = altX.rpe ? String(altX.rpe) : ''; typWahl.value = altX.typ || '';
-      watt.value = altX.watt ? fmt(altX.watt) : ''; notiz.value = altX.notiz || '';
+      watt.value = altX.watt ? fmt(altX.watt) : ''; puls.value = altX.puls ? String(altX.puls) : ''; notiz.value = altX.notiz || '';
       testHinweis.hidden = typWahl.value !== 'Test'; ivBlock.hidden = typWahl.value !== 'Intervall';
       if (altX.iv) {
         ivAnzahl.value = String(altX.iv.anzahl); ivLaenge.value = fmt(altX.iv.laenge); ivEinheit.value = altX.iv.einheit;
@@ -742,7 +743,7 @@
       el('div', { class: 'zeile' }, el('div', { style: 'flex:1' }, el('label', {}, 'Dauer (Min.)'), minuten), el('div', { style: 'flex:1' }, el('label', {}, 'Strecke (km)'), km)),
       el('label', {}, 'Anstrengung'), rpe,
       el('label', {}, 'Einheitentyp'), typWahl, testHinweis, ivBlock,
-      el('label', {}, 'Leistung (optional)'), watt, vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf, abbrechen);
+      el('label', {}, 'Leistung und Puls (optional)'), watt, puls, el('div', { class: 'leise' }, 'Der Ø-Puls (Uhr oder Brustgurt) zeigt später, ob du bei gleicher Leistung effizienter wirst.'), vorschau, el('label', {}, 'Notiz'), notiz, fehler, knopf, abbrechen);
     knopf.addEventListener('click', () => {
       const f = []; const w = [];
       const mR = L.leseZahl(minuten.value); const kR = L.leseZahl(km.value);
@@ -754,6 +755,9 @@
       const wR = L.leseZahl(watt.value);
       if (wR.fehler) f.push('Watt: ' + wR.fehler);
       else if (!wR.leer) { const p = L.pruefeWatt(id, wR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
+      const pR = L.leseZahl(puls.value);
+      if (pR.fehler) f.push('Puls: ' + pR.fehler);
+      else if (!pR.leer) { const p = L.pruefePuls(pR.wert); if (p.fehler) f.push(p.fehler); else if (p.warnung) w.push(p.warnung); }
       let iv = null;
       if (typWahl.value === 'Intervall') {
         const aR = L.leseZahl(ivAnzahl.value); const lR = L.leseZahl(ivLaenge.value);
@@ -777,7 +781,7 @@
       const m = mR.wert; const k = kR.wert;
       if (altX) S.rows = S.rows.filter((r) => !(r.datum === altX.datum && r.uebung === sp.uebung && r.satz === altX.satz));
       const satz = altX && datum.value === altX.datum ? altX.satz : S.rows.filter((r) => r.datum === datum.value && r.uebung === sp.uebung).reduce((a, r) => Math.max(a, r.satz), 0) + 1;
-      S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value, iv) });
+      S.rows = S.rows.concat({ datum: datum.value, uebung: sp.uebung, satz, gewicht: k, reps: Math.round(m), rpe: rpe.value === '' ? null : Number(rpe.value), notiz: L.notizBauen(typWahl.value, wR.wert === undefined ? null : wR.wert, notiz.value, iv, pR.leer || pR.fehler ? null : Math.round(pR.wert)) });
       speichern(); haptik('ok'); ui.offen['ausd-' + id] = false; ui.ausdauerEdit[id] = null; ui.meldung = (altX ? 'Geändert: ' : 'Gespeichert: ') + fmt(k) + ' km in ' + Math.round(m) + ' Min. (' + L.paceText(id, k, m) + ')'; render();
     });
     if (S.einschraenkungen.length) wurzel.append(el('div', { class: 'leise' }, 'Dein Profil: ' + S.einschraenkungen.join('; ') + '. Die App berücksichtigt das in den Hinweisen, ersetzt aber keinen Arzt oder Physio.'));
@@ -798,15 +802,32 @@
         info: [fmt(x.km) + ' km in ' + x.min + ' Min.', L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
       if (punkte.length) wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Tempo (km/h)'),
         el('div', { class: 'leise' }, 'Höher heißt schneller. Vergleiche nur ähnliche Strecken und gleiche Anstrengung.'), diagramm(punkte)));
+      wurzel.append(effizienzKarte(id));
       const zeigen = ui.ausdauerAlle[id] ? alle.slice().reverse() : alle.slice(-8).reverse();
       wurzel.append(el('div', { class: 'karte' }, el('h2', {}, 'Einheiten'),
         zeigen.map((x) => el('div', { style: 'margin:8px 0' },
-          el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.' + (x.typ ? ' · ' + x.typ : '') + (x.watt ? ' · ' + fmt(x.watt) + ' W' : '')),
+          el('div', { class: 'zeile spreizen' }, el('b', {}, datumMitJahr(x.datum) + ' · ' + fmt(x.km) + ' km · ' + x.min + ' Min.' + (x.typ ? ' · ' + x.typ : '') + (x.watt ? ' · ' + fmt(x.watt) + ' W' : '') + (x.puls ? ' · ' + x.puls + ' bpm' : '')),
             einheitAktionen(id, x)),
           el('div', { class: 'leise' }, (x.unplausibel ? '⚠ Unmöglicher Wert, zählt nicht mit. Bitte bearbeiten oder löschen. · ' : '') + L.paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '') + (x.iv ? ' · ' + L.intervallText(x.iv) : '') + (x.notiz ? ' · ' + x.notiz : '')))),
         alle.length > 8 ? el('button', { class: 'text', onclick: () => { ui.ausdauerAlle[id] = !ui.ausdauerAlle[id]; render(); } }, ui.ausdauerAlle[id] ? 'Nur die letzten 8 zeigen' : 'Alle ' + alle.length + ' zeigen') : null));
     } else wurzel.append(el('div', { class: 'leise' }, 'Noch keine Einheiten. Trage die erste oben ein.'));
     return wurzel;
+  }
+
+  // Effizienz: Leistung (Watt oder km/h) je Herzschlag über die Zeit. Steigt die Kurve, leistet das Herz mehr pro Schlag.
+  function effizienzKarte(id) {
+    const e = L.einstellungen(); const basis = e.pulsBasis[id] === 'kmh' ? 'kmh' : 'watt';
+    const t = L.effizienzText(basis); const punkte = L.effizienzPunkte(S.rows, id, basis);
+    const wahl = (b, text) => el('button', { class: 'knopf' + (basis === b ? '' : ' leise'), onclick: () => {
+      S.einstellungen = L.einstellungenBereinigen({ ...e, pulsBasis: { ...e.pulsBasis, [id]: b } }); L.setzeEinstellungen(S.einstellungen); speichern(); render(); } }, text);
+    const karte = el('div', { class: 'karte' }, el('h2', {}, 'Effizienz: Puls zu Leistung'),
+      el('div', { class: 'zeile' }, wahl('watt', 'Watt ÷ Puls'), wahl('kmh', 'km/h ÷ Puls')));
+    if (punkte.length < 2) {
+      karte.append(el('div', { class: 'leise' }, 'Trage bei mindestens zwei gleichmäßigen Einheiten (ab 10 Minuten, ohne Intervalle) Ø-Puls ' + (basis === 'watt' ? 'und Watt' : 'und Strecke') + ' ein, dann erscheint hier die Kurve. Bisher: ' + punkte.length + '.'));
+      return karte;
+    }
+    karte.append(el('div', { class: 'leise', style: 'margin-top:8px' }, t.hinweis), diagramm(punkte), el('div', { class: 'leise' }, 'Einheit: ' + t.einheit + '. Tippe einen Punkt für Puls und Leistung.'));
+    return karte;
   }
 
   // Bearbeiten und Löschen (Doppeltipp statt confirm) für eine eingetragene Ausdauer-Einheit

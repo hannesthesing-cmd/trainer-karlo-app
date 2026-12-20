@@ -50,7 +50,7 @@
     return {
       module: { kraft: false, volleyball: false, fussball: false, laufen: false, radfahren: false, reiten: false },
       kraftTage: ['Mo', 'Mi', 'Fr'], volleyTage: ['Di', 'Do'], fussballTage: ['Di', 'Do'], reitTage: ['Sa'], laufTage: ['Sa'], radTage: ['So'],
-      beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {}, wiegenErinnerung: true,
+      beinTag: '', start: montag(heuteIso()), deloadAlle: 4, festeWochen: {}, freieTage: [], tagesnamen: {}, wiegenErinnerung: true, pulsBasis: { laufen: 'watt', radfahren: 'watt' },
     };
   }
   let E = standardEinstellungen();
@@ -78,6 +78,7 @@
     const d = standardEinstellungen();
     const x = e && typeof e === 'object' ? e : {};
     const m = x.module && typeof x.module === 'object' ? x.module : {};
+    const pb = x.pulsBasis && typeof x.pulsBasis === 'object' ? x.pulsBasis : {};
     const module = {};
     Object.keys(d.module).forEach((k) => { module[k] = typeof m[k] === 'boolean' ? m[k] : d.module[k]; });
     // Ausdauer-Tage dürfen leer sein (dann gibt es keine geplanten Tage)
@@ -97,6 +98,7 @@
       freieTage: Array.isArray(x.freieTage) ? [...new Set(x.freieTage.filter(istDatum))].sort() : d.freieTage,
       tagesnamen: namenBereinigen(x.tagesnamen),
       wiegenErinnerung: typeof x.wiegenErinnerung === 'boolean' ? x.wiegenErinnerung : d.wiegenErinnerung,
+      pulsBasis: { laufen: pb.laufen === 'kmh' ? 'kmh' : 'watt', radfahren: pb.radfahren === 'kmh' ? 'kmh' : 'watt' },
     };
   }
   function setzeEinstellungen(e) { E = einstellungenBereinigen(e); return E; }
@@ -975,7 +977,7 @@
   /** Einheiten einer Ausdauer-Sportart, älteste zuerst: [{ datum, satz, km, min, rpe, notiz, kmh }] */
   function ausdauerEinheiten(rows, id) {
     return rows.filter((r) => r.uebung === SPORTARTEN[id].uebung).sort((a, b) => (a.datum + a.satz < b.datum + b.satz ? -1 : 1))
-      .map((r) => { const n = notizLesen(r.notiz); return { datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: n.text, typ: n.typ, watt: n.watt, iv: n.iv || null, kmh: tempoKmh(r.gewicht, r.reps || 0),
+      .map((r) => { const n = notizLesen(r.notiz); return { datum: r.datum, satz: r.satz, km: r.gewicht, min: r.reps || 0, rpe: r.rpe, notiz: n.text, typ: n.typ, watt: n.watt, puls: n.puls, iv: n.iv || null, kmh: tempoKmh(r.gewicht, r.reps || 0),
         unplausibel: !!pruefeAusdauer(id, r.gewicht, r.reps || 0).fehler }; });
   }
   /** Summe einer Kalenderwoche (Montag-Datum) */
@@ -1061,21 +1063,22 @@
   function notizLesen(notiz) {
     const t = String(notiz === null || notiz === undefined ? '' : notiz);
     const m = t.match(/^\[([^\]]*)\]\s*/);
-    if (!m) return { typ: null, watt: null, text: t };
-    let typ = null; let watt = null; let ok = false;
+    if (!m) return { typ: null, watt: null, puls: null, text: t };
+    let typ = null; let watt = null; let puls = null; let ok = false;
     const iv = {};
     m[1].split('·').map((x) => x.trim()).forEach((teil) => {
       let w;
       if (EINHEITSTYPEN.includes(teil) && typ === null) { typ = teil; ok = true; }
       else if ((w = teil.match(/^(\d+(?:[.,]\d+)?)\s*W$/)) && watt === null) { watt = zahlTeil(w[1]); ok = true; }
+      else if ((w = teil.match(/^(\d{2,3})\s*bpm$/)) && puls === null) { puls = Number(w[1]); ok = true; }
       else if ((w = teil.match(/^(\d+)\s*×\s*(\d+(?:[.,]\d+)?)\s*(m|Min\.)$/)) && iv.anzahl === undefined) { iv.anzahl = Number(w[1]); iv.laenge = zahlTeil(w[2]); iv.einheit = w[3] === 'm' ? 'm' : 'min'; ok = true; }
       else if ((w = teil.match(/^Ø\s*(\d+):(\d{2})\s*\/km$/)) && iv.paceSek === undefined) { iv.paceSek = Number(w[1]) * 60 + Number(w[2]); ok = true; }
       else if ((w = teil.match(/^Ø\s*(\d+(?:[.,]\d+)?)\s*km\/h$/)) && iv.kmh === undefined) { iv.kmh = zahlTeil(w[1]); ok = true; }
       else if ((w = teil.match(/^Ø\s*(\d+(?:[.,]\d+)?)\s*W$/)) && iv.watt === undefined) { iv.watt = zahlTeil(w[1]); ok = true; }
       else if ((w = teil.match(/^Pause\s*(\d+(?:[.,]\d+)?)\s*Min\.$/)) && iv.pauseMin === undefined) { iv.pauseMin = zahlTeil(w[1]); ok = true; }
     });
-    if (!ok) return { typ: null, watt: null, text: t };
-    const out = { typ, watt, text: t.slice(m[0].length) };
+    if (!ok) return { typ: null, watt: null, puls: null, text: t };
+    const out = { typ, watt, puls, text: t.slice(m[0].length) };
     if (iv.anzahl !== undefined) out.iv = { anzahl: iv.anzahl, laenge: iv.laenge, einheit: iv.einheit, paceSek: iv.paceSek === undefined ? null : iv.paceSek, kmh: iv.kmh === undefined ? null : iv.kmh, watt: iv.watt === undefined ? null : iv.watt, pauseMin: iv.pauseMin === undefined ? null : iv.pauseMin };
     return out;
   }
@@ -1092,10 +1095,11 @@
   }
   /** Lesbarer Text der Intervalle, z. B. „5 × 800 m, Ø 4:10/km, Pause 2 Min.“ (leer, wenn keine) */
   const intervallText = (iv) => intervallTeile(iv).join(', ');
-  function notizBauen(typ, watt, text, iv) {
+  function notizBauen(typ, watt, text, iv, puls) {
     const teile = [];
     if (EINHEITSTYPEN.includes(typ)) teile.push(typ);
     if (watt !== null && watt !== undefined && isFinite(watt)) teile.push(fmt(watt) + ' W');
+    if (puls !== null && puls !== undefined && isFinite(puls)) teile.push(Math.round(puls) + ' bpm');
     if (typ === 'Intervall') intervallTeile(iv).forEach((x) => teile.push(x));
     const rest = String(text || '').trim();
     return (teile.length ? '[' + teile.join(' · ') + ']' + (rest ? ' ' : '') : '') + rest;
@@ -1190,6 +1194,15 @@
     if (w > (rad ? 2500 : 1500)) return { fehler: fmt(w) + ' W im Durchschnitt sind nicht machbar. Stimmt die Einheit (Watt, nicht Kilojoule)?' };
     if (w > (rad ? 600 : 500)) return { warnung: fmt(w) + ' W im Durchschnitt sind sehr hoch (vertippt?).' };
     if (w < (rad ? 40 : 80)) return { warnung: fmt(w) + ' W sind sehr wenig (vertippt?).' };
+    return {};
+  }
+
+  /** Durchschnittspuls einer Einheit in Schlägen pro Minute (ganze Zahl) */
+  function pruefePuls(p) {
+    if (!isFinite(p) || p <= 0) return { fehler: 'Der Puls muss eine Zahl über 0 sein (Schläge pro Minute).' };
+    if (p > 230) return { fehler: fmt(p) + ' Schläge pro Minute im Durchschnitt sind nicht machbar. Stimmt die Zahl?' };
+    if (p > 200) return { warnung: fmt(p) + ' im Durchschnitt sind extrem hoch (vertippt, oder war es der Höchstpuls?).' };
+    if (p < 70) return { warnung: fmt(p) + ' im Durchschnitt sind sehr niedrig (vertippt?).' };
     return {};
   }
 
@@ -1472,6 +1485,24 @@
     return { laengste: lang, dauer, schnellste: schnell, woche: wMax ? { datum: wMax[0], km: Math.round(wMax[1] * 10) / 10 } : null };
   }
 
+  const EFFIZIENZ_MIN_DAUER = 10;
+  /** Effizienz je Einheit mit Puls: Watt ÷ Puls (Basis „watt“) oder km/h ÷ Puls × 100 (Basis „kmh“). Höher heißt besser (mehr Leistung je Herzschlag).
+      Nur gleichmäßige Einheiten: keine Intervalle, mindestens 10 Minuten, nichts Unmögliches. -> [{ datum, wert, info }] */
+  function effizienzPunkte(rows, id, basis) {
+    const kmh = basis === 'kmh';
+    return ausdauerEinheiten(rows, id)
+      .filter((x) => !x.unplausibel && x.typ !== 'Intervall' && x.min >= EFFIZIENZ_MIN_DAUER && x.puls > 0 && (kmh ? x.kmh !== null : x.watt > 0))
+      .map((x) => ({ datum: x.datum, wert: kmh ? Math.round(x.kmh / x.puls * 1000) / 10 : Math.round(x.watt / x.puls * 100) / 100,
+        info: ['Puls ' + x.puls + ' · ' + (kmh ? fmt(Math.round(x.kmh * 10) / 10) + ' km/h' : fmt(x.watt) + ' W'), x.min + ' Min.' + (x.typ ? ' · ' + x.typ : '') + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
+  }
+  /** Einheit und Hinweistext der Effizienz-Kurve je Basis */
+  const EFFIZIENZ_GRENZEN = 'Nur gleichmäßige Einheiten ab 10 Minuten, keine Intervalle. Hitze, Schlaf, Koffein und Müdigkeit verschieben den Puls um 5 bis 10 Schläge: Einzelne Punkte beweisen nichts, achte auf den Trend über mehrere Wochen und vergleiche ähnliche Einheiten.';
+  function effizienzText(basis) {
+    return basis === 'kmh'
+      ? { einheit: 'km/h je 100 Puls', hinweis: 'Wert = Tempo (km/h) geteilt durch Durchschnittspuls, mal 100. Höher heißt: mehr Tempo je Herzschlag, der Trainingseffekt. ' + EFFIZIENZ_GRENZEN }
+      : { einheit: 'W je Puls', hinweis: 'Wert = Durchschnitts-Watt geteilt durch Durchschnittspuls. Höher heißt: mehr Leistung je Herzschlag, der Trainingseffekt. ' + EFFIZIENZ_GRENZEN };
+  }
+
   /** Kurven für den Verlauf: pro Sportart Wochenkilometer, Tempo (km/h) und FTP bzw. kritisches Tempo. Höher heißt immer besser.
       -> [{ name: 'Laufen · Wochenkilometer', id, einheit, punkte: [{ datum, wert, info }], hinweis }] (nur Kurven mit Werten) */
   function ausdauerKurven(rows, id) {
@@ -1484,6 +1515,8 @@
     if (wp.length) out.push({ name: sp.name + ' · Wochenkilometer', id, einheit: 'km', punkte: wp, hinweis: 'Wert = Kilometer pro Kalenderwoche (Datum = Montag). Steigere den Umfang langsam, etwa 10 % pro Woche.' });
     const tp = e.filter((x) => x.kmh !== null).map((x) => ({ datum: x.datum, wert: Math.round(x.kmh * 10) / 10, info: [fmt(x.km) + ' km in ' + x.min + ' Min.', paceText(id, x.km, x.min) + (x.rpe ? ' · RPE ' + fmt(x.rpe) : '')] }));
     if (tp.length) out.push({ name: sp.name + ' · Tempo', id, einheit: 'km/h', punkte: tp, hinweis: 'Wert = Durchschnittstempo je Einheit. Höher heißt schneller, vergleiche nur ähnliche Strecken und gleiche Anstrengung.' });
+    const basis = E.pulsBasis[id] === 'kmh' ? 'kmh' : 'watt'; const ep = effizienzPunkte(rows, id, basis);
+    if (ep.length) { const t = effizienzText(basis); out.push({ name: sp.name + ' · Effizienz', id, einheit: t.einheit, punkte: ep, hinweis: t.hinweis }); }
     if (rad) {
       const fv = ftpVerlauf(rows).map((x) => ({ datum: x.datum, wert: x.wert, info: ['20-Min-Test: ' + fmt(x.watt20) + ' W'] }));
       if (fv.length) out.push({ name: 'Radfahren · FTP', id, einheit: 'W', punkte: fv, hinweis: 'Wert = FTP (95 % der Durchschnitts-Watt im 20-Minuten-Test). Nur mit neuen Tests ändert sie sich.' });
@@ -1813,7 +1846,7 @@
   return {
     haptikMuster,
     ZIELE, GESCHLECHT, geschlechtOk, STANDARD_TIPPS, trainingsZuschlag, profilOk, grundumsatz, erhaltsbedarf, ernaehrung, koerperfettNavy, kalorienAnpassung,
-    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, spielWort, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
+    WOCHENTAGE, WOCHENTYPEN, standardEinstellungen, einstellungenBereinigen, setzeEinstellungen, einstellungen, kraftTageIdx, volleyTageIdx, mannschaftTageIdx, ausdauerTageIdx, reiterIds, SPORTARTEN, SPORT_IDS, spielWort, SAMMEL_AB, tempoKmh, paceText, EINHEITSTYPEN, ausdauerPlanPruefen, planAbstimmung, wettkampfInfo, zeitInSekunden, ausdauerKurven, planStand, planReferenz, planEinheitText, planPromptAusdauer, notizLesen, notizBauen, spielNotizLesen, spielNotizBauen, spielplanAendern, spielplanEntfernen, intervallText, intervallSumme, paceVonSek, lesePace, pruefeIntervalle, pruefeWatt, pruefePuls, effizienzPunkte, effizienzText, ftpVerlauf, ftpAktuell, kritischeLeistung, cpVerlauf, zonen, naechsteEinheit, wochenReihe, bestleistungen, ausdauerEinheiten, wochenUmfang, ausdauerVorBeintag, ausdauerZuschlag, offeneTrainings, trainingErsatz, TRAINING_STANDARD_MIN, TRAINING_RUECKBLICK, ALTERNATIVEN, PRO_SEITE, HOEHE, hatHoehe, letzteHoehe,
     addTage, montag, wochentag, heuteIso, fmt, wiegenHinweis,
     zeileGueltig, zeilenTrennen, leseZahl, pruefeGewicht, pruefeReps, pruefeKoerperwert, pruefeAusdauer, pruefeSchritte, pruefeDatumEingabe, istDatum, ZUSCHLAG_MAX,
     wochenplan, wochentyp, schmerz, repsText, gewichtText, anzeigeWert, speicherWert, planPruefen, planAenderungen, planAlsText, planVorlage, planPromptNeu, planPromptStart, profilPruefen, profilAlsText, KOERPERWERTE, beurteile, empfehlung, verlaufFuer, zuCsv, ausCsv,
